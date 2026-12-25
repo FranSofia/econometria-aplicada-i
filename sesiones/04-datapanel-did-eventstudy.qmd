@@ -1,4 +1,611 @@
 ---
-title: "04-panel"
-format: html
+title: "Sesión 4: Panel, diferencias en diferencias y estudio de eventos"
+subtitle: "Efectos fijos, tendencias paralelas y adopción escalonada"
+date: "2026-01-09"
+author: "Fran Sofía Núñez"
+lang: es
+bibliography: ../references.bib
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: show
+editor: visual
 ---
+
+```{r setup}
+#| include: false
+
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load(tidyverse, gt, fixest, modelsummary, wooldridge, bacondecomp)
+
+setFixest_notes(FALSE)
+theme_set(theme_minimal(base_size = 12))
+col_uch <- "#69000C"
+
+tabla_curso <- function(tbl) {
+  tbl |>
+    tab_options(
+      heading.background.color       = col_uch,
+      column_labels.background.color = col_uch,
+      table.border.top.color         = col_uch,
+      table.border.bottom.color      = col_uch,
+      source_notes.font.size         = px(12)
+    )
+}
+
+# Coeficientes de un estudio de eventos estimado con i() o sunab(),
+# agregando el período base, que vale cero por construcción
+coef_eventos <- function(modelo, base = -1) {
+  ct <- coeftable(modelo)
+  ct <- ct[str_detect(rownames(ct), "::-?[0-9]+"), , drop = FALSE]
+  tibble(
+    k   = as.numeric(str_extract(rownames(ct), "(?<=::)-?[0-9]+")),
+    est = ct[, "Estimate"],
+    ee  = ct[, "Std. Error"]
+  ) |>
+    add_row(k = base, est = 0, ee = NA) |>
+    arrange(k) |>
+    mutate(inf = est - 1.96 * ee, sup = est + 1.96 * ee)
+}
+
+grafico_eventos <- function(datos, corte, x, y) {
+  ggplot(datos, aes(k, est)) +
+    geom_hline(yintercept = 0, color = "grey60") +
+    geom_vline(xintercept = corte, linetype = "dashed", color = "grey40") +
+    geom_linerange(aes(ymin = inf, ymax = sup), color = col_uch, na.rm = TRUE) +
+    geom_point(color = col_uch, size = 2.4) +
+    scale_x_continuous(breaks = datos$k) +
+    labs(x = x, y = y)
+}
+```
+
+# Introducción {-}
+
+Hasta ahora hemos comparado unidades distintas en un mismo momento. En esta sesión agregamos el tiempo. Observar a las mismas personas, empresas o regiones en varios períodos permite comparar a cada unidad consigo misma y descartar todo aquello que la distingue de las demás y que no cambia. Con esa idea se construyen los modelos de efectos fijos y, cuando un grupo recibe un tratamiento y otro no, las diferencias en diferencias (DiD). El estudio de eventos extiende el diseño a muchos períodos, lo que permite ver cómo evoluciona el efecto y también si los grupos venían moviéndose juntos antes del tratamiento.
+
+La última parte de la sesión trata un problema que la literatura descubrió hace pocos años. Cuando las unidades se tratan en momentos distintos, la regresión que se usó durante décadas puede entregar resultados muy alejados del efecto que se busca, incluso con el signo cambiado. Veremos por qué ocurre y cómo se resuelve.
+
+Las lecturas obligatorias son los capítulos 5 y 8 de *Mostly Harmless Econometrics* [@angrist2009], los capítulos 8 y 9 de *Causal Inference: The Mixtape* [@cunningham2021] y la guía de @miller2023 sobre estudios de eventos. Para la parte de adopción escalonada seguimos además a @baker2026, que es la referencia de la Tarea 3.
+
+# Datos de panel y efectos fijos {#sec-panel}
+
+## El problema y la solución
+
+¿Ganan más los trabajadores por pertenecer a un sindicato, o se sindicalizan quienes de todas maneras ganarían más? Es la pregunta con que parte la clase. Sea $Y_{it}$ el logaritmo del salario de la persona $i$ en el año $t$ y $D_{it}$ un indicador de sindicalización. Suponemos que, dada la habilidad $A_i$ de cada persona y sus características observadas $X_{it}$, estar sindicalizado es tan bueno como aleatorio. El problema es que $A_i$ no se observa.
+
+El supuesto que abre la puerta a los efectos fijos es que esa habilidad no cambia en el tiempo y entra de manera lineal y aditiva en el salario. Si además el efecto del sindicato es una constante $\rho$, se llega a
+
+$$
+Y_{it} = \alpha_i + \lambda_t + \rho D_{it} + X_{it}'\beta + \varepsilon_{it},
+$$
+
+donde $\alpha_i$ reúne todo lo que es propio de la persona y no varía, y $\lambda_t$ lo que afecta a todos en un año. Si estimamos esta ecuación por MCO sin incluir $\alpha_i$, la habilidad queda en el error y, como está correlacionada con $D_{it}$, el estimador es sesgado.
+
+## Dos maneras de eliminar el efecto fijo
+
+El **estimador within** resta a cada variable su promedio individual. Como $\alpha_i$ es igual a su propio promedio, desaparece,
+
+$$
+Y_{it} - \bar Y_i = (\lambda_t - \bar\lambda) + \rho (D_{it} - \bar D_i) + (X_{it} - \bar X_i)'\beta + (\varepsilon_{it} - \bar\varepsilon_i).
+$$
+
+Es algebraicamente lo mismo que incluir una dummy por persona. La alternativa son las **primeras diferencias**, que restan el valor del período anterior,
+
+$$
+\Delta Y_{it} = \Delta\lambda_t + \rho\,\Delta D_{it} + \Delta X_{it}'\beta + \Delta\varepsilon_{it}.
+$$
+
+Con dos períodos ambos métodos coinciden. Con más de dos dan resultados distintos en la muestra, y within es más eficiente si los errores son homocedásticos y no tienen correlación serial [@angrist2009, sec. 5.1]. En los dos casos la identificación viene solo de quienes cambian de estado. Una persona que estuvo siempre sindicalizada, o que nunca lo estuvo, no aporta información sobre $\rho$.
+
+Probemos con un panel de 545 hombres jóvenes en Estados Unidos entre 1980 y 1987, usado originalmente por @vella1998 e incluido en el paquete `wooldridge`.
+
+```{r panel-sindicatos}
+data("wagepan", package = "wooldridge")
+
+diferencias <- wagepan |>
+  arrange(nr, year) |>
+  group_by(nr) |>
+  mutate(across(c(lwage, union, married, expersq), ~ .x - lag(.x))) |>
+  ungroup()
+
+modelos_panel <- list(
+  "MCO" = feols(lwage ~ union + married + exper + expersq + educ + black + hisp | year,
+                data = wagepan, cluster = ~nr),
+  "Efectos fijos" = feols(lwage ~ union + married + expersq | nr + year,
+                          data = wagepan, cluster = ~nr),
+  "Primeras diferencias" = feols(lwage ~ union + married + expersq | year,
+                                 data = diferencias, cluster = ~nr)
+)
+
+modelsummary(
+  modelos_panel,
+  coef_map = c(union = "Sindicato", married = "Casado"),
+  gof_map = "nobs",
+  stars = TRUE,
+  title = "Sindicalización y logaritmo del salario",
+  notes = "Todas las columnas incluyen efectos fijos de año. Errores agrupados por persona."
+)
+```
+
+La brecha de 18 % que muestra MCO cae a 8 % con efectos fijos y a 4 % con primeras diferencias. En la muestra, 246 de los 545 hombres cambian de situación sindical en algún momento, y son ellos quienes identifican el efecto. La educación y la raza no aparecen en las dos últimas columnas porque no varían en el tiempo, de modo que el efecto fijo las absorbe.
+
+## Qué no resuelven los efectos fijos
+
+Una lectura rápida de la tabla diría que más de la mitad de la brecha era selección, es decir, que se sindicalizan quienes de todas maneras ganarían más. Pero hay otra explicación posible. El **error de medición** pesa más en un modelo de efectos fijos, porque la sindicalización cambia poco de un año a otro y basta que se registre mal en algunos casos para que una buena parte de los cambios observados sea ruido. Ese ruido empuja el coeficiente hacia cero. @freeman1984 comparó ambos métodos en cuatro encuestas, encontró caídas parecidas en tres de ellas y atribuyó buena parte de la diferencia a este problema. Su conclusión es que el corte transversal probablemente exagera el efecto y los efectos fijos probablemente lo subestiman, de modo que el valor verdadero estaría entre ambos.
+
+Hay además dos problemas que los efectos fijos no tocan [@cunningham2021, cap. 8]. Uno son los factores no observados que sí cambian en el tiempo, porque solo se elimina lo que permanece constante. El otro es la causalidad inversa. Si se regresiona el crimen sobre el gasto en policía con efectos fijos por condado, el coeficiente suele salir positivo, y no porque la policía cause crimen, sino porque se contrata más policía donde el crimen sube.
+
+La clase revisó dos aplicaciones que muestran cuánto depende el resultado de qué efecto fijo se elige. @deming2009 evalúa *Head Start*, un programa preescolar para familias pobres de Estados Unidos, comparando hermanos en que uno asistió y el otro no. Sin controles, quienes asistieron no muestran ventaja en las pruebas a los 5 y 6 años ($-0{,}025$ desviaciones estándar). Con un efecto fijo por familia y covariables previas, el efecto es de $0{,}145$, y de $0{,}23$ en un índice de resultados de la vida adulta. La pregunta pendiente es por qué los padres enviaron a un hijo y no al otro, y por eso el autor compara características previas de los hermanos. @dahl2013 estudian en Dinamarca si negociar salarios a nivel de empresa los hace subir. El efecto es 6,1 % con MCO, 3,7 % con un efecto fijo por trabajador y 4,7 % con un efecto fijo por cada relación de trabajo, que usa solo los casos en que cambió el tipo de negociación mientras la persona seguía en el mismo empleo.
+
+# Diferencias en diferencias {#sec-did}
+
+## La idea
+
+El diseño es más antiguo que los experimentos aleatorizados. En 1854 John Snow quería mostrar que el cólera se transmitía por el agua. Dos compañías abastecían los mismos barrios de Londres, y una de ellas, Lambeth, había trasladado su toma de agua río arriba, lejos de las descargas de alcantarillado. Entre 1849 y 1854 la mortalidad por cada 10.000 hogares cayó de 85 a 19 entre los clientes de Lambeth y subió de 135 a 147 entre los de Southwark y Vauxhall, que siguió sacando agua contaminada [@cunningham2021, cap. 9]. La diferencia entre ambos cambios es $(19 - 85) - (147 - 135) = -78$.
+
+Ninguna de las comparaciones simples habría bastado. Comparar las dos compañías en 1854 confunde el efecto del agua con cualquier diferencia permanente entre sus clientes. Comparar a Lambeth consigo misma lo confunde con lo que cambió en todo Londres entre una epidemia y la otra. La doble diferencia elimina ambas cosas.
+
+## Salario mínimo y empleo
+
+El ejemplo central de la clase es @card1994. En un mercado laboral competitivo, subir el salario mínimo debería reducir el empleo. El 1 de abril de 1992 Nueva Jersey lo subió de 4,25 a 5,05 dólares por hora, y la vecina Pensilvania lo mantuvo. Los autores encuestaron restaurantes de comida rápida de ambos estados en febrero y en noviembre de ese año.
+
+```{r tabla-card-krueger}
+#| echo: false
+
+tibble(
+  ` ` = c("Febrero (antes)", "", "Noviembre (después)", "", "Cambio", ""),
+  Pensilvania = c("23,33", "(1,35)", "21,17", "(0,94)", "−2,16", "(1,25)"),
+  `Nueva Jersey` = c("20,44", "(0,51)", "21,03", "(0,52)", "0,59", "(0,54)"),
+  Diferencia = c("−2,89", "(1,44)", "−0,14", "(1,07)", "2,76", "(1,36)")
+) |>
+  gt() |>
+  tab_header(title = md("**Empleo promedio por restaurante, en jornadas completas equivalentes**")) |>
+  tab_source_note("Errores estándar entre paréntesis. Fuente: Angrist y Pischke (2009, tabla 5.2.1), adaptada de Card y Krueger (1994, tabla 3).") |>
+  tabla_curso()
+```
+
+El empleo no cayó en Nueva Jersey, y como sí cayó en Pensilvania, la estimación es un aumento de 2,76 puestos por restaurante. El gráfico muestra de dónde sale ese número. La línea punteada es lo que habría pasado en Nueva Jersey si su empleo hubiera seguido la trayectoria de Pensilvania.
+
+```{r grafico-card-krueger}
+#| fig-cap: "Diferencias en diferencias con los promedios de Card y Krueger (1994)."
+
+ck <- tribble(
+  ~serie,                          ~mes, ~empleo,
+  "Pensilvania",                   0,    23.33,
+  "Pensilvania",                   1,    21.17,
+  "Nueva Jersey",                  0,    20.44,
+  "Nueva Jersey",                  1,    21.03,
+  "Nueva Jersey, contrafactual",   0,    20.44,
+  "Nueva Jersey, contrafactual",   1,    20.44 + (21.17 - 23.33)
+)
+
+ggplot(ck, aes(mes, empleo, color = serie, linetype = serie)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  annotate("segment", x = 1.03, xend = 1.03, y = 18.28, yend = 21.03,
+           arrow = arrow(ends = "both", length = unit(0.15, "cm"))) +
+  annotate("text", x = 1.06, y = 19.6, label = "DiD = 2,76", hjust = 0, size = 3.8) +
+  scale_x_continuous(breaks = 0:1, labels = c("Febrero", "Noviembre"), limits = c(-0.05, 1.3)) +
+  scale_color_manual(values = c("Nueva Jersey" = col_uch, "Nueva Jersey, contrafactual" = col_uch,
+                                "Pensilvania" = "grey40")) +
+  scale_linetype_manual(values = c("Nueva Jersey" = "solid", "Nueva Jersey, contrafactual" = "dashed",
+                                   "Pensilvania" = "solid")) +
+  labs(x = NULL, y = "Empleo por restaurante", color = NULL, linetype = NULL) +
+  theme(legend.position = "bottom", legend.key.width = unit(1.2, "cm"))
+```
+
+## Qué se identifica y con qué supuestos
+
+Llamemos $Y_{it}(1)$ e $Y_{it}(0)$ a los resultados potenciales con y sin tratamiento, y $D_i$ al indicador de pertenecer al grupo tratado. Nadie está tratado en el período 1, y el grupo tratado recibe la política en el período 2. El parámetro de interés es el efecto en los tratados una vez que lo son,
+
+$$
+\text{ATT} = E[Y_{i2}(1) - Y_{i2}(0) \mid D_i = 1].
+$$
+
+El término que falta es $E[Y_{i2}(0) \mid D_i = 1]$, lo que les habría ocurrido sin tratamiento. DiD lo reconstruye con dos supuestos. El primero es el de **tendencias paralelas**. Sin tratamiento, el resultado promedio de ambos grupos habría cambiado en la misma magnitud,
+
+$$
+E[Y_{i2}(0) - Y_{i1}(0) \mid D_i = 1] = E[Y_{i2}(0) - Y_{i1}(0) \mid D_i = 0].
+$$ {#eq-paralelas}
+
+El segundo es que **no hay anticipación**, es decir, los tratados no modificaron su comportamiento antes de recibir el tratamiento, y por lo tanto $Y_{i1}(1) = Y_{i1}(0)$. Si los restaurantes de Nueva Jersey ya hubieran despedido gente en febrero porque sabían lo que venía, el punto de partida estaría contaminado. Con ambos supuestos,
+
+$$
+\text{ATT} = \big(E[Y_{i2} \mid D_i = 1] - E[Y_{i1} \mid D_i = 1]\big) - \big(E[Y_{i2} \mid D_i = 0] - E[Y_{i1} \mid D_i = 0]\big).
+$$
+
+El supuesto (@eq-paralelas) no exige que los grupos sean parecidos en niveles. Pensilvania tenía más empleo por restaurante que Nueva Jersey, y eso no es un problema. Lo que exige es que habrían cambiado igual. Tampoco es una consecuencia del azar, como la independencia en un experimento. Es una restricción que se impone sobre algo que no se observa, y hay que defenderla explicando cómo se decidió quién recibía el tratamiento [@baker2026].
+
+## La regresión
+
+Las cuatro medias se obtienen también con la regresión
+
+$$
+Y_{it} = \alpha + \gamma D_i + \lambda \text{Post}_t + \delta (D_i \times \text{Post}_t) + \varepsilon_{it}.
+$$
+
+Aquí $\alpha$ es la media del control antes, $\gamma$ la diferencia inicial entre grupos, $\lambda$ el cambio del control y $\delta$ la doble diferencia. La regresión tiene varias ventajas sobre el cálculo a mano. Entrega errores estándar, admite covariables y se extiende a más grupos y períodos y a tratamientos de distinta intensidad. Con un panel balanceado de dos períodos, reemplazar $\gamma D_i$ por un efecto fijo por unidad da exactamente el mismo $\delta$.
+
+Conviene tener presente lo que advierte @cunningham2021. MCO calcula $\delta$ usando la pendiente del grupo de control como contrafactual, sea o no la correcta. El número sale siempre. Que sea un efecto causal depende del supuesto y no de la regresión.
+
+# ¿Son creíbles las tendencias paralelas? {#sec-credibilidad}
+
+## Mirar hacia atrás
+
+Con más de un período previo se puede revisar si los grupos se movían juntos antes del tratamiento. En una actualización de su trabajo, @card2000 reconstruyeron series largas de empleo para ambos estados, y las trayectorias de Nueva Jersey y Pensilvania no resultan tan paralelas como uno quisiera, ni antes ni después de 1992.
+
+Que las tendencias previas sean similares hace más creíble el supuesto, pero no lo prueba. La ecuación (@eq-paralelas) se refiere a lo que habría pasado después del tratamiento, y lo que observamos es lo que pasó antes. Hay otro motivo de cautela. Con pocos datos, no rechazar que las tendencias previas sean iguales puede reflejar falta de potencia más que tendencias iguales, y quedarse solo con los estudios que superan esa prueba puede incluso agravar el sesgo [@roth2022]. @rambachan2023 proponen un camino más informativo, que consiste en preguntarse qué tan grande tendría que ser la desviación de las tendencias paralelas para que la conclusión cambiara.
+
+## Otros riesgos
+
+La **composición** de los grupos puede cambiar por efecto del tratamiento. Si un estado ofrece ayudas más generosas y eso atrae a familias con menos vínculo laboral, la política parecerá peor de lo que es. Una prueba útil es estimar el mismo DiD usando como resultado una característica que el tratamiento no debería mover, como la edad o la educación.
+
+La **forma funcional** también importa. Si las tendencias son paralelas en logaritmos, en general no lo son en niveles, y viceversa. Elegir la escala del resultado es, entonces, parte del supuesto de identificación.
+
+Puede haber además **otra política al mismo tiempo**, en cuyo caso DiD atribuye al tratamiento el efecto de ambas. Y si las unidades tratadas llegaron al tratamiento por un mal momento, su recuperación posterior se confunde con el efecto. Es lo que pasa con quienes se inscriben en programas de capacitación justo después de perder ingresos, un patrón documentado por @ashenfelter1978 y conocido como la caída de Ashenfelter. En casos así puede ser más razonable controlar por el resultado pasado que usar efectos fijos. Los dos enfoques parten de supuestos distintos, y si el efecto es positivo sirven para acotarlo. Usar efectos fijos cuando correspondía controlar por el resultado pasado tiende a exagerarlo, y el error contrario tiende a subestimarlo [@angrist2009, sec. 5.3].
+
+## Triple diferencia
+
+Cuando se sospecha que los estados tratados tuvieron shocks propios, se puede agregar un grupo que vive en el mismo estado pero al que la política no afecta. La clase usa el permiso parental pagado de California. El grupo tratado son los padres de niños menores de un año, y el de comparación interno, los padres de niños de uno a tres años. La doble diferencia dentro de California elimina lo que afectó a todos los padres del estado. Si a eso se le resta la misma doble diferencia en estados similares sin la política, se elimina también cualquier cambio propio de los padres de recién nacidos en todo el país. En una regresión, el coeficiente de interés es el de la triple interacción, y deben incluirse también todas las interacciones dobles.
+
+# Inferencia {#sec-inferencia-did}
+
+En la mayoría de las aplicaciones de DiD el tratamiento varía a nivel de grupo, por ejemplo un estado, y las observaciones de un mismo grupo comparten shocks que además persisten. Si a la economía de un estado le va mal este año, probablemente también le irá mal el próximo. @bertrand2004 mostraron que ignorar esa correlación lleva a errores estándar demasiado pequeños y a encontrar efectos donde no los hay.
+
+La solución más usada es agrupar los errores al nivel en que se asigna el tratamiento. Si la política es estatal, se agrupa por estado y no por estado y año, porque lo segundo permite la correlación dentro de un año pero no entre años. Esa corrección necesita muchos grupos para funcionar bien. Angrist y Pischke bromean con que el número mágico es 42, y en la práctica se empieza a desconfiar bajo los 30 o 40.
+
+Con muy pocos grupos el problema es más profundo. Card y Krueger tienen dos estados y dos momentos, y por muchos restaurantes que encuesten no pueden separar el efecto del salario mínimo de cualquier otra cosa que le haya ocurrido a una de las dos economías entre febrero y noviembre [@angrist2009, sec. 8.2].
+
+# Estudio de eventos {#sec-eventos}
+
+## La especificación
+
+Con muchos períodos se puede estimar un efecto para cada momento relativo al tratamiento. Si $E_i$ es la fecha en que se trata la unidad $i$ y $k = t - E_i$ el tiempo relativo,
+
+$$
+Y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \beta_k \,\mathbf{1}\{t - E_i = k\} + \varepsilon_{it}.
+$$
+
+Los coeficientes con $k \geq 0$ describen la dinámica del efecto, si aparece de inmediato, si crece o si se apaga. Los coeficientes con $k < -1$ funcionan como placebos, porque comparan a tratados y controles cuando todavía no hay tratamiento. Todos se miden respecto del período base, aquí $k = -1$.
+
+## Decisiones que hay que declarar
+
+@miller2023 insiste en que detrás de un gráfico fácil de leer hay varias decisiones que suelen quedar implícitas.
+
+La primera es la **estructura de los datos**. Si hay unidades que nunca se tratan, ellas ayudan a identificar qué habría pasado sin tratamiento. Si todas se tratan tarde o temprano, la identificación descansa en que el momento sea tan bueno como aleatorio. @fadlon2021 usan una versión ingeniosa de esta segunda idea. Para estudiar cómo responde el trabajo de una persona cuando su cónyuge muere, la comparan con personas que vivieron lo mismo algunos años después, que son mucho más parecidas que quienes nunca lo vivieron.
+
+La segunda es el **período base**. Usar $k = -1$ es la costumbre, pero es una mala idea si el resultado ya estaba reaccionando justo antes del evento.
+
+La tercera son las **variables que el programa elimina**. El tiempo relativo, el calendario y la fecha de tratamiento están ligados por una identidad, de modo que siempre hay que imponer restricciones. Si no las elegimos nosotros, las elige el software. En la @sec-ele veremos un caso en que esa elección automática deja fuera a todo el grupo de control.
+
+La cuarta es la **ventana**. Los coeficientes de los extremos se estiman con pocas unidades, las que se trataron muy temprano o muy tarde, y conviene informar cuántas hay en cada uno. Miller agrega una regla personal, que es mirar con escepticismo los gráficos que tienen tres o menos coeficientes previos.
+
+# Adopción escalonada {#sec-escalonada}
+
+## El problema
+
+En muchas aplicaciones el tratamiento llega en momentos distintos. Los estados aprueban una ley en años diferentes, o las empresas forman sindicatos cuando pueden. Durante mucho tiempo la práctica fue estimar
+
+$$
+Y_{it} = \alpha_i + \lambda_t + \beta^{TWFE} D_{it} + \varepsilon_{it},
+$$
+
+con $D_{it} = 1$ desde que la unidad se trata. Es el modelo de efectos fijos de dos vías, conocido como TWFE por *two-way fixed effects*. Se pensaba que $\beta^{TWFE}$ era un promedio razonable de los efectos. No siempre lo es.
+
+El ejemplo más simple tiene dos unidades y tres períodos. $A$ se trata en $t = 2$ y $B$ en $t = 3$. Supongamos que estimamos un efecto para el período en que llega el tratamiento y otro para el siguiente. Solo $A$ tiene un segundo período de exposición, de modo que para estimar ese efecto hay que saber qué le habría ocurrido en $t = 3$ sin tratamiento. Pero en $t = 3$ también $B$ está tratada. El modelo resuelve la dificultad suponiendo que el efecto inicial de $B$ es igual al que tuvo $A$, y lo que estima es
+
+$$
+\hat\tau_1 \;\to\; \tau_{A3} + \tau_{A2} - \tau_{B3}.
+$$
+
+Si los efectos iniciales son iguales, los dos últimos términos se cancelan y queda $\tau_{A3}$, que es lo que buscábamos. Si no lo son, el resultado incluye el efecto en $B$ con signo negativo.
+
+## La descomposición de Goodman-Bacon
+
+@goodmanbacon2021 mostró que $\hat\beta^{TWFE}$ es un promedio ponderado de todas las comparaciones de dos grupos y dos períodos que se pueden armar con los datos. Hay tres tipos. Unidades tratadas contra unidades que nunca se tratan, unidades tratadas temprano contra otras que aún no se tratan, y unidades tratadas tarde contra otras que **ya estaban tratadas**. La última es la problemática. Si el efecto en las que ya estaban tratadas sigue creciendo, ese crecimiento se resta como si fuera una tendencia común, y la estimación baja o cambia de signo. Los pesos tampoco son intuitivos. Dependen del tamaño de los grupos y de cuán cerca del centro del panel se trataron, así que agregar años puede mover el resultado aunque los efectos no cambien.
+
+Una simulación lo hace visible. Hay tres grupos de 300 unidades, uno tratado en el período 4, otro en el 7 y otro que nunca se trata. Las tendencias son paralelas por construcción y el efecto es positivo para todos, pero crece en una unidad por cada período de exposición.
+
+```{r sim-escalonada}
+set.seed(20260109)
+n_unidades <- 900
+habilidad <- rnorm(n_unidades)
+
+sim <- expand_grid(id = 1:n_unidades, t = 1:10) |>
+  mutate(
+    g      = c(4, 7, Inf)[(id - 1) %% 3 + 1],            # período en que se trata
+    efecto = if_else(t >= g, t - g + 1, 0),              # crece con la exposición
+    y      = habilidad[id] + (g == 4) + 0.3 * t + efecto + rnorm(n()),
+    d      = as.integer(t >= g),
+    cohorte = if_else(is.finite(g), g, 10000)            # nunca tratados
+  )
+
+twfe <- function(datos) coef(feols(y ~ d | id + t, data = datos))[["d"]]
+solo_tratadas <- filter(sim, is.finite(g))
+sa <- summary(feols(y ~ sunab(cohorte, t) | id + t, data = sim, cluster = ~id), agg = "att")
+
+tibble(
+  ` ` = c("Efecto verdadero en los tratados", "TWFE con nunca tratados",
+          "TWFE solo con unidades que se tratan", "Sun y Abraham (2021)"),
+  Valor = c(mean(sim$efecto[sim$d == 1]), twfe(sim), twfe(solo_tratadas), sa$coeftable[1, 1])
+) |>
+  gt() |>
+  fmt_number(columns = Valor, decimals = 2) |>
+  tabla_curso()
+```
+
+El efecto promedio es 3,45 y TWFE estima 2,23. Sin el grupo que nunca se trata, estima 0,13, casi nada, pese a que todas las unidades tratadas se beneficiaron. La descomposición muestra al responsable.
+
+```{r sim-bacon}
+bacon(y ~ d, data = as.data.frame(sim), id_var = "id", time_var = "t", quietly = TRUE) |>
+  transmute(
+    Tratado = paste("Tratados en", treated),
+    Comparación = if_else(untreated > 100, "Nunca tratados", paste("Tratados en", untreated)),
+    Estimación = estimate,
+    Peso = weight
+  ) |>
+  gt() |>
+  fmt_number(columns = c(Estimación, Peso), decimals = 2) |>
+  tabla_curso()
+```
+
+Cuando el grupo tratado en 7 se compara con el que ya estaba tratado desde 4, la estimación es negativa, y ese número entra al promedio con un peso de 18 %.
+
+## Estimadores que evitan el problema
+
+Desde 2020 aparecieron varias soluciones que comparten la misma lógica [@baker2026]. En vez de partir de una regresión y preguntarse después qué estima, parten del parámetro. Para cada cohorte $g$, el conjunto de unidades que se trata en el mismo momento, y cada período $t$ se define
+
+$$
+ATT(g, t) = E[Y_{it}(g) - Y_{it}(\infty) \mid G_i = g],
+$$
+
+donde $Y_{it}(\infty)$ es el resultado si nunca se tratara. Cada $ATT(g,t)$ se estima con un DiD simple entre los períodos $g - 1$ y $t$, usando como comparación solo a unidades que todavía no están tratadas. Al final se promedian con pesos que uno elige, por ejemplo el tamaño de cada cohorte.
+
+Los métodos difieren sobre todo en el grupo de comparación. @callaway2021 permiten usar a los nunca tratados o a los que aún no se tratan. @sunabraham2021 usan a los nunca tratados y, si no hay, a la última cohorte. @dechaisemartin2020 usan a los que aún no se tratan. @borusyak2024 estiman los efectos fijos solo con observaciones sin tratar y con ellos imputan el contrafactual. Esto último usa más información y es más preciso, pero exige tendencias paralelas en todos los períodos y grupos.
+
+Elegir un estimador es también elegir un supuesto. Y ninguno arregla un diseño en que las tendencias no son paralelas. Corrigen una mala agregación, no un mal grupo de control.
+
+La clase cierra con @braga2024, que ilustran una buena práctica. Estudian si las becas universitarias por mérito, adoptadas en distintos años por varios estados de Estados Unidos, cambian el trabajo de los padres. Las madres de hijos en edad universitaria reducen su jornada en unas 194 horas al año, un 12 % del promedio previo, y los padres no la cambian. Los autores reestiman el resultado con cuatro métodos robustos a la adopción escalonada y las trayectorias son similares.
+
+## Un ejemplo con leyes estatales
+
+@cheng2013 estudian las leyes que ampliaron el derecho a usar fuerza letal en defensa propia en Estados Unidos, el caso con que el Mixtape explica la adopción escalonada. El paquete `bacondecomp` trae el panel de 50 estados entre 2000 y 2010, con 21 estados que adoptan la ley entre 2005 y 2009.
+
+```{r castle}
+castle <- as_tibble(bacondecomp::castle) |>
+  mutate(
+    ley     = as.integer(!is.na(effyear) & year >= effyear),
+    cohorte = coalesce(effyear, 10000)
+  )
+
+m_twfe  <- feols(l_homicide ~ ley | state + year, data = castle, cluster = ~state)
+m_sunab <- feols(l_homicide ~ sunab(cohorte, year) | state + year, data = castle, cluster = ~state)
+att     <- summary(m_sunab, agg = "att")$coeftable
+
+bacon(l_homicide ~ ley, data = as.data.frame(castle), id_var = "state",
+      time_var = "year", quietly = TRUE) |>
+  group_by(type) |>
+  summarise(Estimación = weighted.mean(estimate, weight), Peso = sum(weight)) |>
+  mutate(type = recode(type,
+    "Earlier vs Later Treated"   = "Tempranos contra aún no tratados",
+    "Later vs Earlier Treated"   = "Tardíos contra ya tratados",
+    "Treated vs Untreated"       = "Tratados contra nunca tratados")) |>
+  gt() |>
+  cols_label(type = "Comparación") |>
+  fmt_number(columns = c(Estimación, Peso), decimals = 3) |>
+  tab_header(title = md("**Efecto en el logaritmo de la tasa de homicidios**")) |>
+  tab_source_note(sprintf(
+    "TWFE: %.3f (%.3f). Sun y Abraham: %.3f (%.3f). Errores agrupados por estado.",
+    coef(m_twfe)[["ley"]], se(m_twfe)[["ley"]], att[1, 1], att[1, 2])) |>
+  tabla_curso()
+```
+
+Aquí el problema es menor. Más del 90 % del peso viene de comparar con estados que nunca adoptaron la ley, y solo un 3 % de comparar con estados ya tratados. TWFE y el estimador robusto apuntan en la misma dirección, con un aumento de los homicidios de entre 8 % y 11 %, aunque el primero es menos preciso. La enseñanza es que el sesgo de TWFE no se puede dar por descontado en ninguna dirección. Hay que calcularlo.
+
+# Aplicación 1: policía y robo de autos {#sec-policia}
+
+## El diseño
+
+La relación entre policía y crimen es un caso clásico de causalidad inversa. @ditella2004 aprovechan una variación que no respondió al nivel de delincuencia. En julio de 1994 un atentado destruyó la AMIA, el principal centro judío de Buenos Aires, y unas dos semanas después el gobierno argentino puso vigilancia policial permanente en todas las instituciones judías y musulmanas del país. Las cuadras con una de esas instituciones pasaron a tener policía todo el día por un motivo ajeno a los robos de la cuadra.
+
+Usamos la base de la ayudantía 3, con los robos de autos mensuales en 876 cuadras de tres barrios entre abril y diciembre de 1994. De ellas, 37 tienen una institución judía. Dejamos fuera julio, el mes del atentado.
+
+```{r policia-datos}
+policia <- readRDS("datos-procesados/policia_ditella.rds") |>
+  filter(mes != 7) |>
+  mutate(post = as.integer(mes >= 8))
+
+policia |>
+  group_by(Cuadra = if_else(protegida == 1, "Con protección", "Sin protección"), post) |>
+  summarise(robos = mean(robos), .groups = "drop") |>
+  pivot_wider(names_from = post, values_from = robos) |>
+  mutate(Cambio = `1` - `0`) |>
+  gt() |>
+  cols_label(`0` = "Abril a junio", `1` = "Agosto a diciembre") |>
+  fmt_number(columns = -Cuadra, decimals = 3) |>
+  tab_header(title = md("**Robos de autos por cuadra al mes**")) |>
+  tabla_curso()
+```
+
+En las cuadras protegidas los robos cayeron de 0,113 a 0,035 por mes, y en las demás subieron un poco. La doble diferencia es de $-0{,}087$. Es una caída muy grande frente a los 0,113 robos mensuales que había antes.
+
+```{r policia-regresion}
+modelos_policia <- list(
+  "Interacción" = feols(robos ~ protegida * post, data = policia, cluster = ~cuadra),
+  "Efectos fijos" = feols(robos ~ protegida:post | cuadra + mes, data = policia, cluster = ~cuadra),
+  "Por distancia" = feols(robos ~ i(distancia_g, post, ref = "3 o más") | cuadra + mes,
+                          data = mutate(policia, distancia_g = case_when(
+                            distancia == 0 ~ "0", distancia == 1 ~ "1",
+                            distancia == 2 ~ "2", TRUE ~ "3 o más")),
+                          cluster = ~cuadra)
+)
+
+modelsummary(
+  modelos_policia,
+  coef_map = c(
+    "protegida:post"       = "Cuadra protegida × después",
+    "distancia_g::0:post"  = "Cuadra protegida × después",
+    "distancia_g::1:post"  = "A una cuadra × después",
+    "distancia_g::2:post"  = "A dos cuadras × después"
+  ),
+  gof_map = "nobs",
+  stars = TRUE,
+  fmt = 3,
+  title = "Protección policial y robo de autos",
+  notes = "Errores agrupados por cuadra. En la tercera columna la comparación son las cuadras a tres o más de una institución."
+)
+```
+
+Las dos primeras columnas dan el mismo coeficiente, como corresponde a un panel balanceado.
+
+## ¿Se movió el crimen a la cuadra de al lado?
+
+La tercera columna revisa una objeción importante. Si los ladrones simplemente se desplazaron a las cuadras vecinas, el grupo de control también fue afectado, SUTVA no se cumple y el efecto está exagerado. En estos datos, las cuadras a una o dos de distancia no muestran aumentos respecto de las más lejanas. Los autores llegan a la misma conclusión, y agregan que el efecto es muy local. El punto, sin embargo, sigue en discusión. @donohue2013 reexaminaron el estudio y plantean que hubo algo de desplazamiento, aunque reconocen que falta potencia para afirmarlo con seguridad. Agregan otra preocupación, que es que los policías destinados a custodiar las instituciones pudieron salir de otras cuadras, con lo que el control habría quedado menos vigilado que antes. Con 37 cuadras tratadas, no encontrar desplazamiento no equivale a demostrar que no existió.
+
+## El efecto mes a mes
+
+```{r policia-eventos}
+#| fig-cap: "Diferencia en robos de autos entre cuadras con y sin protección, respecto de junio. Julio, mes del atentado, se excluye."
+
+m_eventos <- feols(robos ~ i(mes, protegida, ref = 6) | cuadra + mes,
+                   data = policia, cluster = ~cuadra)
+
+grafico_eventos(coef_eventos(m_eventos, base = 6), corte = 7,
+                x = "Mes de 1994", y = "Diferencia en robos mensuales")
+```
+
+Abril y mayo no se distinguen de junio, y no se rechaza que ambos coeficientes sean cero en conjunto (valor p de `r sprintf("%.2f", wald(m_eventos, "mes::[45]", print = FALSE)$p)`). Desde agosto la diferencia es negativa todos los meses y se mantiene estable. Aplicando la regla de Miller, dos coeficientes previos son pocos para descartar tendencias distintas, y lo que más convence de este diseño es el origen de la variación, no la prueba estadística.
+
+# Aplicación 2: sindicatos y ventas en Chile {#sec-ele}
+
+## Los datos
+
+La Tarea 3 preguntaba por el efecto de los sindicatos en el desempeño de las empresas, con cuatro olas de la Encuesta Longitudinal de Empresas (ELE), la de 2015, 2017, 2019 y 2022. La encuesta es pública y la elaboran el Instituto Nacional de Estadísticas y el Ministerio de Economía. El script `sesiones/scripts/04-preparar-ele.R` lee las bases originales y guarda un panel con dos variables, si la empresa declara tener algún sindicato y sus ventas del año en UF.
+
+```{r ele-script}
+#| eval: false
+#| file: scripts/04-preparar-ele.R
+```
+
+Definimos el tratamiento como la primera ola en que aparece un sindicato. Dejamos fuera a las empresas que ya lo tenían cuando se observan por primera vez, porque no tienen un período previo, y a las que lo pierden después.
+
+```{r ele-panel}
+ele <- readRDS("datos-procesados/ele_sindicatos.rds")
+
+historia <- ele |>
+  arrange(id, ola) |>
+  group_by(id) |>
+  summarise(
+    n_olas  = n(),
+    parte_con_sindicato = first(sindicato) == 1,
+    lo_pierde = any(diff(sindicato) < 0),
+    cohorte = if (any(sindicato == 1)) min(ola[sindicato == 1]) else 10000
+  )
+
+panel_ele <- ele |>
+  inner_join(filter(historia, n_olas > 1, !parte_con_sindicato, !lo_pierde), by = "id") |>
+  filter(ventas_uf > 0) |>
+  mutate(
+    ln_ventas = log(ventas_uf),
+    adopta    = as.integer(ola >= cohorte),
+    # Las empresas que nunca tienen sindicato reciben un valor de referencia, no NA
+    k = if_else(cohorte == 10000, -1000, ola - cohorte)
+  )
+
+panel_ele |>
+  filter(k > -1000) |>
+  count(k, name = "Empresas") |>
+  pivot_wider(names_from = k, values_from = Empresas) |>
+  gt() |>
+  tab_header(title = md("**Empresas que forman sindicato, por olas desde su aparición**")) |>
+  tab_source_note(sprintf("Empresas que forman sindicato: %d. Empresas que nunca lo tienen: %s.",
+    n_distinct(panel_ele$id[panel_ele$k > -1000]),
+    format(n_distinct(panel_ele$id[panel_ele$k == -1000]), big.mark = ".", decimal.mark = ","))) |>
+  tabla_curso()
+```
+
+## Un efecto que no lo es
+
+```{r ele-modelos}
+modelos_ele <- list(
+  "MCO" = feols(ln_ventas ~ sindicato, vcov = "hetero",
+                data = ele |> filter(ventas_uf > 0) |> mutate(ln_ventas = log(ventas_uf))),
+  "TWFE" = feols(ln_ventas ~ adopta | id + ola, data = panel_ele, cluster = ~id)
+)
+
+modelsummary(
+  modelos_ele,
+  coef_map = c(sindicato = "Sindicato", adopta = "Sindicato"),
+  gof_map = "nobs",
+  stars = TRUE,
+  title = "Sindicatos y logaritmo de las ventas",
+  notes = "MCO usa todas las empresas, con errores robustos. TWFE incluye efectos fijos de empresa y ola, con errores agrupados por empresa."
+)
+```
+
+MCO entrega una diferencia enorme, porque los sindicatos existen sobre todo en empresas grandes. Con efectos fijos el coeficiente baja a 0,13 y sigue siendo significativo. Sería tentador concluir que formar un sindicato aumenta las ventas cerca de 14 %. El estudio de eventos cuenta otra historia.
+
+```{r ele-eventos}
+#| fig-cap: "Logaritmo de las ventas de las empresas que forman sindicato respecto de las que nunca lo tienen. Base: la ola anterior a la aparición del sindicato."
+
+m_ele <- feols(ln_ventas ~ i(k, ref = c(-1, -1000)) | id + ola, data = panel_ele, cluster = ~id)
+
+grafico_eventos(coef_eventos(m_ele), corte = -0.5,
+                x = "Olas desde la aparición del sindicato", y = "Diferencia en log de ventas")
+```
+
+Las empresas que terminan formando un sindicato venían creciendo más que el resto **antes** de formarlo. Dos olas antes su posición respecto de las demás empresas era 16 % más baja que en la ola previa al sindicato, y tres olas antes la brecha era aún mayor. La prueba conjunta rechaza con claridad que esos coeficientes sean cero (valor p de `r sprintf("%.4f", wald(m_ele, "k::-[23]", print = FALSE)$p)`). Después de la aparición del sindicato no hay un cambio distinguible de cero.
+
+El coeficiente positivo de TWFE sale de comparar el promedio posterior con un promedio previo que es bajo porque incluye los años en que la empresa era más chica. Es crecimiento anterior al sindicato, no un efecto suyo. Tiene sentido, porque la ley chilena exige un número mínimo de trabajadores para formar un sindicato (artículo 227 del Código del Trabajo), y una empresa que crece lo alcanza con más facilidad. El estimador de Sun y Abraham da `r sprintf("%.2f", summary(feols(ln_ventas ~ sunab(cohorte, ola) | id + ola, data = panel_ele, cluster = ~id), agg = "att")$coeftable[1, 1])`, no significativo. Tampoco sería correcto leerlo como prueba de que los sindicatos no afectan las ventas. Lo que muestran estos datos es que las empresas sin sindicato no son un buen contrafactual, y sin eso DiD no responde la pregunta.
+
+## Dos trampas de este ejercicio
+
+Vale la pena registrar dos errores fáciles de cometer con estos datos, porque ninguno produce un mensaje de error.
+
+El primero tiene que ver con las variables que el programa elimina. Para una empresa que nunca tuvo sindicato, el tiempo relativo no existe, y lo natural es dejarlo como `NA`. Pero `fixest` descarta las filas con datos faltantes, así que el grupo de control completo desaparece de la estimación.
+
+```{r ele-trampa-na}
+con_na <- mutate(panel_ele, k = na_if(k, -1000))
+m_na   <- feols(ln_ventas ~ i(k, ref = -1) | id + ola, data = con_na, cluster = ~id)
+
+tibble(
+  Especificación = c("Tiempo relativo como NA", "Con valor de referencia"),
+  `Observaciones usadas` = c(nobs(m_na), nobs(m_ele)),
+  `Coeficientes estimados` = c(length(coef(m_na)), length(coef(m_ele)))
+) |>
+  gt() |>
+  fmt_integer(columns = 2, sep_mark = ".") |>
+  tabla_curso()
+```
+
+El modelo se estima sin reclamar con unos pocos cientos de observaciones, y descarta además uno de los coeficientes por colinealidad, porque sin unidades nunca tratadas no se pueden separar todos los efectos. En este caso los coeficientes que quedan se parecen a los correctos, pero la comparación ya es otra, entre empresas que formaron sindicato en momentos distintos, con los problemas de la @sec-escalonada. La recomendación de Miller de revisar cuántas observaciones y qué coeficientes quedaron en el modelo se aplica exactamente a esto.
+
+El segundo es la composición del panel. La ELE renueva parte de su muestra en cada ola, y muchas empresas aparecen una o dos veces. El promedio del logaritmo de ventas de las empresas sin sindicato baja de 3,84 a 3,29 entre la primera y la segunda ola, no porque vendieran menos, sino porque entraron empresas más chicas. Los efectos fijos por empresa lo resuelven, porque comparan a cada una consigo misma. Un método que compare promedios de cada ola sin seguir a las mismas empresas confundiría ese cambio con un efecto. Ocurre, por ejemplo, con el paquete `did` si se le indica que trate el panel como no balanceado. En este caso devuelve un efecto de 0,47, muy significativo y completamente espurio.
+
+# Ejercicios
+
+Los ejercicios se basan en la Tarea 3, la ayudantía 3 y el tercer control de lectura.
+
+1. En el panel de salarios, estime el modelo de efectos fijos usando solo a quienes cambian de situación sindical al menos una vez. Compare el coeficiente con el de la muestra completa. ¿Por qué cambia tan poco? ¿Para qué sirven entonces quienes nunca cambian?
+2. En la aplicación de policía, repita el estudio de eventos usando abril como período base. ¿Cambia la forma del gráfico? ¿Cambia la conclusión sobre las tendencias previas?
+3. Reestime el efecto de la protección policial excluyendo las cuadras ubicadas a una de distancia. Explique qué supuesto está protegiendo con esa decisión y qué costo tiene.
+4. En la ELE, algunas empresas no respondieron la pregunta sobre sindicatos y se clasificaron como si no tuvieran. La variable `sindicato_falta` las identifica. Repita el análisis tratándolas como datos faltantes. ¿Se mantiene la conclusión sobre las tendencias previas?
+5. Discuta cómo buscaría un mejor grupo de comparación para las empresas que forman sindicato. ¿Qué ventajas y problemas tendría usar como control a las empresas que lo forman en una ola posterior?
+6. @flaaronning2025 estudia en Noruega qué pasó con la afiliación sindical cuando los convenios colectivos se hicieron obligatorios para todos los trabajadores de un sector, afiliados o no. La reforma llegó a los sectores en años distintos. Escriba el modelo en términos de $ATT(g,t)$, explique por qué convendría no usar TWFE y discuta qué signo esperaría si los trabajadores pueden recibir los beneficios sin pagar la cuota sindical.
+
+# Síntesis
+
+Observar a las mismas unidades en el tiempo permite eliminar todo lo que las distingue y no cambia. Esa es la fuerza de los efectos fijos y también su límite, porque no ayudan con lo que sí cambia ni con la causalidad inversa. Diferencias en diferencias aplica la misma idea a grupos y usa el cambio del grupo de control para reconstruir lo que les habría pasado a los tratados.
+
+Todo descansa en las tendencias paralelas, que se refieren a algo que no se observa. Las tendencias previas ayudan a evaluarlas. En las cuadras de Buenos Aires no contradicen el supuesto, y el origen de la protección policial lo hace razonable. En las empresas chilenas lo contradicen abiertamente, y un coeficiente que parecía un efecto resultó ser el crecimiento que las empresas ya traían.
+
+Cuando el tratamiento llega en momentos distintos hay que cuidar además con quién se compara. TWFE usa como controles a unidades ya tratadas, y si los efectos evolucionan, el resultado puede quedar lejos de cualquier promedio razonable. Los estimadores recientes evitan esas comparaciones, pero no reemplazan la discusión sobre el grupo de control.
+
+La próxima sesión vuelve a esa pregunta desde otro ángulo. Si los tratados y los controles son distintos en características que observamos, ¿se puede construir un grupo de comparación más parecido? De eso se trata el *matching*.
+
+# Referencias {.unnumbered}
+
+::: {#refs}
+:::
