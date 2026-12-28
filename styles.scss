@@ -1,460 +1,81 @@
 /*-- scss:defaults --*/
-
-// Colores principales - Inspirado en Metropolis/Beamer
-$primary: #69000C;        // Rojo oscuro académico
-$secondary: #5F6A72;      // Gris azulado para acentos
-$accent: #E0C5C6;         // Rojo grisáceo para highlights (más suave)
-$success: #2E7D32;        // Verde sobrio
-$info: #5F6A72;           // Gris para información
-$warning: #8C2028;        // Rojo grisáceo para advertencias (coherente)
-$danger: #7F000D;         // Mismo rojo principal para errores
-
-// Colores de fondo y texto
-$body-bg: #FFFFFF;
-$body-color: #212121;     // Gris muy oscuro (casi negro)
-$text-muted: #616161;     // Gris medio
-$code-bg: #F5F5F5;        // Gris muy claro
-$code-color: #69000C;     // Mismo rojo principal para código inline
-
-// Tipografía - Fira Sans como en Metropolis
-$font-family-sans-serif: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-$font-family-monospace: "Fira Code", "Fira Mono", "Source Code Pro", Menlo, Monaco, Consolas, "Courier New", monospace;
-
-$headings-font-family: "Fira Sans", $font-family-sans-serif;
-$headings-font-weight: 600;
-$headings-color: $primary;
-
-// Tamaños de texto
-$font-size-base: 1.05rem;
-$h1-font-size: 2.5rem;
-$h2-font-size: 2rem;
-$h3-font-size: 1.5rem;
-
-// Espaciado
-$spacer: 1rem;
-
-// Enlaces
-$link-color: $primary;
-$link-hover-color: $accent;
-$link-decoration: none;
-$link-hover-decoration: underline;
-
-// Navbar
-$navbar-bg: $primary;
-$navbar-fg: white;
-$navbar-hl: $accent;
-
+$primary: #69000C; $secondary: #5F6A72; $success: #5F6A72; $info: #5F6A72; $warning: #7F000D; $danger: #7F000D;
+$body-bg: #FBFAF8; $body-color: #212121; $text-muted: #616161;
+$code-bg: #F1EFEC; $code-color: #69000C;
+$font-family-sans-serif: "Source Serif 4", Georgia, serif;
+$font-family-monospace: "Fira Code", Consolas, monospace;
+$headings-font-family: "Source Serif 4", Georgia, serif;
+$headings-color: $primary; $headings-font-weight: 600;
+$font-size-base: 1.08rem; $h1-font-size: 1.65rem; $h2-font-size: 1.28rem; $h3-font-size: 1.08rem;
+$link-color: $primary; $link-hover-color: #7F000D; $link-decoration: none; $link-hover-decoration: underline;
+$navbar-bg: $primary; $navbar-fg: #ffffff; $navbar-hl: #E0C5C6;
 /*-- scss:rules --*/
-
-// Importar Fira Sans desde Google Fonts
-@import url('https://fonts.googleapis.com/css2?family=Fira+Sans:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&family=Fira+Mono:wght@400;500&display=swap');
-
-// Estilos generales del body
-body {
-  font-size: $font-size-base;
-  line-height: 1.7;
-  color: $body-color;
-  font-weight: 400;
-}
-
-// Mejoras para títulos - Estilo Metropolis
-h1, h2, h3, h4, h5, h6 {
-  margin-top: 1.5em;
-  margin-bottom: 0.5em;
-  font-weight: $headings-font-weight;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-h1, .h1 {
-  border-bottom: 4px solid $primary !important;
-  padding-bottom: 0.3em;
-  margin-bottom: 1em;
-  font-weight: 700;
-  color: $primary !important;
-}
-
-h2, .h2 {
-  border-bottom: 3px solid lighten($primary, 45%) !important;
-  padding-bottom: 0.2em;
-  color: $primary !important;
-}
-
-h3, .h3 {
-  color: $primary !important;
-  font-weight: 600;
-  border-bottom: none !important;
-}
-
-h4, h5, h6, .h4, .h5, .h6 {
-  color: $primary !important;
-  border-bottom: none !important;
-}
-
-// Forzar que NO haya otros colores en bordes de títulos
-.content h1, .content h2, .content h3,
-article h1, article h2, article h3,
-main h1, main h2, main h3 {
-  border-bottom-color: rgba(127, 0, 13, 0.85) !important;
-}
-
-.content h1, article h1, main h1 {
-  border-bottom-color: $primary !important;
-}
-
-// Mejorar apariencia de código
-code {
-  background-color: $code-bg;
-  color: $code-color;
-  padding: 0.2em 0.4em;
-  border-radius: 3px;
-  font-size: 0.9em;
-  font-family: $font-family-monospace;
-  font-weight: 500;
-}
-
-pre {
-  background-color: #FAFAFA;
-  border: 1px solid #E0E0E0;
-  border-left: 4px solid $primary;
-  border-radius: 4px;
-  padding: 1em;
-  overflow-x: auto;
-  font-size: 0.95em;
-}
-
-pre code {
-  background-color: transparent;
-  color: inherit;
-  padding: 0;
-}
-
-// Bloques de código con botón de copiar
-div.sourceCode {
-  background-color: #FAFAFA;
-  border: 1px solid #E0E0E0;
-  border-left: 4px solid $primary;
-  border-radius: 4px;
-  margin: 1em 0;
-}
-
-// Estilo para callouts - Minimalista académico
-.callout {
-  margin: 1.5em 0;
-  padding: 1em 1em 1em 1.5em;
-  border-left: 4px solid;
-  border-radius: 0;
-  background-color: #FAFAFA;
-  
-  .callout-header {
-    font-weight: 600;
-    margin-bottom: 0.5em;
-    font-family: $headings-font-family;
-  }
-}
-
-.callout-note {
-  border-left-color: $secondary;
-  background-color: #F5F5F5;
-}
-
-.callout-tip {
-  border-left-color: $success;
-  background-color: #F1F8F4;
-}
-
-.callout-warning {
-  border-left-color: $warning;
-  background-color: #FFF3E0;
-}
-
-.callout-important {
-  border-left-color: $danger;
-  background-color: #FFEBEE;
-}
-
-// Tablas estilo académico
-table {
-  margin: 1.5em 0;
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 0.95em;
-}
-
-thead {
-  background-color: $primary;
-  color: white;
-  font-weight: 600;
-}
-
-th, td {
-  padding: 0.75em 1em;
-  text-align: left;
-  border-bottom: 1px solid #E0E0E0;
-}
-
-tbody tr:nth-child(even) {
-  background-color: #FAFAFA;
-}
-
-tbody tr:hover {
-  background-color: #F5F5F5;
-}
-
-// Estilo para el navbar - Minimalista
-.navbar {
-  box-shadow: 0 2px 8px rgba(140, 21, 21, 0.15);
-  border-bottom: 3px solid darken($primary, 5%);
-}
-
-.navbar-brand {
-  font-weight: 700;
-  font-size: 1.3rem;
-  letter-spacing: -0.02em;
-}
-
-.navbar-nav .nav-link {
-  font-weight: 500;
-  transition: all 0.2s ease;
-}
-
-.navbar-nav .nav-link:hover {
-  color: $accent !important;
-}
-
-// Tabla de contenidos (TOC)
-#TOC {
-  border-left: 3px solid $primary;
-  padding-left: 1em;
-}
-
-#TOC a {
-  color: $body-color;
-  text-decoration: none;
-  font-weight: 400;
-  transition: all 0.2s ease;
-}
-
-#TOC a:hover {
-  color: $primary;
-  font-weight: 500;
-}
-
-#TOC .active {
-  color: $primary;
-  font-weight: 600;
-}
-
-// Mejoras para listas
-ul, ol {
-  line-height: 1.8;
-  margin-bottom: 1em;
-}
-
-li {
-  margin-bottom: 0.5em;
-}
-
-// Blockquotes estilo académico
-blockquote {
-  border-left: 4px solid $primary;
-  padding-left: 1em;
-  margin: 1.5em 0;
-  color: $text-muted;
-  font-style: italic;
-  background-color: #FAFAFA;
-  padding: 1em 1em 1em 1.5em;
-}
-
-// Botones
-.btn {
-  border-radius: 3px;
-  padding: 0.6em 1.2em;
-  font-weight: 600;
-  text-decoration: none;
-  display: inline-block;
-  transition: all 0.3s ease;
-  font-family: $headings-font-family;
-  letter-spacing: 0.02em;
-}
-
-.btn-primary {
-  background-color: $primary;
-  color: white;
-  border: none;
-  
-  &:hover {
-    background-color: darken($primary, 8%);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(140, 21, 21, 0.45);
-  }
-}
-
-.btn-secondary {
-  background-color: $secondary;
-  color: white;
-  border: none;
-  
-  &:hover {
-    background-color: darken($secondary, 8%);
-  }
-}
-
-// Mejorar imágenes
-img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  margin: 1.5em 0;
-}
-
-// Footer personalizado
-.footer {
-  margin-top: 3em;
-  padding: 2em 0;
-  border-top: 2px solid #E0E0E0;
-  text-align: center;
-  color: $text-muted;
-  font-size: 0.9em;
-}
-
-// Estilo para chunks de output de R
-.cell-output {
-  margin: 1em 0;
-  padding: 1em;
-  background-color: #FAFAFA;
-  border: 1px solid #E0E0E0;
-  border-radius: 4px;
-}
-
-// Estilo para figuras generadas por R
-.quarto-figure {
-  text-align: center;
-  margin: 2em 0;
-}
-
-.figure-caption {
-  color: $text-muted;
-  font-size: 0.9em;
-  font-style: italic;
-  margin-top: 0.5em;
-}
-
-// Separador visual entre secciones
-hr {
-  margin: 2.5em 0;
-  border: 0;
-  border-top: 2px solid lighten($primary, 50%);
-}
-
-// Destacar elementos importantes
-strong, b {
-  color: $primary;
-  font-weight: 600;
-}
-
-// Enlaces en el contenido
-.content a:not(.btn) {
-  color: $primary;
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-  transition: all 0.2s ease;
-  
-  &:hover {
-    border-bottom-color: $primary;
-  }
-}
-
-// Página principal - Hero section
-.hero-banner {
-  background: linear-gradient(135deg, $primary 0%, darken($primary, 10%) 100%);
-  color: white;
-  padding: 3em 0;
-  margin-bottom: 2em;
-  border-radius: 0;
-}
-
-// Cards o secciones de contenido
-.content-section {
-  margin: 2em 0;
-  padding: 1.5em;
-  background-color: #FAFAFA;
-  border-left: 4px solid $primary;
-  border-radius: 0;
-}
-
-// Responsive: ajustes para móviles
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Code:wght@400;500&display=swap');
+$ui: "Fira Sans", sans-serif; $gris: #464646; $linea: #DAD6D1;
+html { scroll-behavior: smooth; }
+body { line-height: 1.65; font-variant-numeric: oldstyle-nums proportional-nums; }
+.navbar, #TOC, .quarto-title-meta, .nav-footer, .dropdown-menu, .code-tools-button, summary { font-family: $ui; font-variant-numeric: lining-nums; }
+.navbar { border-bottom: 1px solid darken($primary, 6%); }
+.navbar-brand { font-weight: 600; font-size: 1.05rem; }
+.navbar .nav-link { font-size: .95rem; }
+.dropdown-item { font-size: .92rem; }
+// Portada de cada página
+#title-block-header .title { font-size: 2.1rem; font-weight: 700; color: $primary; border: 0; margin-bottom: .2rem; }
+#title-block-header .subtitle { font-style: italic; font-size: 1.15rem; color: $gris; }
+#title-block-header { border-bottom: 1px solid $primary; padding-bottom: .6rem; margin-bottom: 1.8rem; }
+.quarto-title-meta-heading { color: $text-muted; }
+// Títulos, como en los apuntes en PDF
+main h1, main h2, main h3, main h4 { border: 0; line-height: 1.25; opacity: 1; }
+main section > h1, main section > h2.anchored { padding-bottom: 0; }
+main section.level1 > h1 { font-weight: 700; margin-top: 2.6rem; }
+main section.level2 > h2 { font-weight: 600; font-variant-caps: small-caps; letter-spacing: .02em; margin-top: 1.9rem; }
+main section.level3 > h3 { font-weight: 400; font-variant-caps: small-caps; color: $gris; }
+.header-section-number { color: inherit; margin-right: .35em; }
+// Índice lateral
+#TOC { font-size: .86rem; }
+#TOC a.nav-link { color: $text-muted; }
+#TOC a.nav-link.active { color: $primary; border-left-color: $primary; font-weight: 500; }
+// Código
+div.sourceCode { background: $code-bg; border: 1px solid $linea; border-left: 3px solid $primary; border-radius: 2px; }
+pre.sourceCode { font-size: .82em; }
+pre { background: transparent; }
+p code:not(.sourceCode), li code:not(.sourceCode), td code { padding: .1em .3em; border-radius: 2px; font-size: .84em; }
+.cell-output > pre { background: transparent; border-left: 3px solid $linea; padding: .4em 1em; font-size: .82em; }
+// Tablas: números alineados y sin sombreado
+table { font-variant-numeric: lining-nums tabular-nums; font-size: .95rem; }
+main > table thead, main section > table thead { border-bottom: 1.5px solid $primary; border-top: 1.5px solid $primary; color: $primary; }
+.gt_table, .gt_table * { font-family: $font-family-sans-serif !important; }
+.gt_table { background: transparent !important; font-size: .95rem !important; }
+.gt_col_heading, .gt_title, .gt_column_spanner, .gt_column_spanner_outer { font-family: $font-family-sans-serif !important; }
+.gt_row { border-top-color: #E8E5E1 !important; }
+.gt_sourcenote, .gt_from_md { font-variant-numeric: lining-nums; }
+// Figuras
+figcaption, .figure-caption { font-size: .92rem; font-style: italic; color: $gris; }
+main img { border: 0; }
+// Citas, notas y cajas
+blockquote { border-left: 3px solid $primary; color: $gris; font-style: italic; padding: .2em 0 .2em 1.1em; }
+.callout { border-radius: 2px; }
+.footnotes, #refs { font-size: .93rem; }
+mjx-container { font-variant-numeric: normal; }
+::selection { background: #E0C5C6; }
+summary { font-size: .9rem; color: $text-muted; }
+main img { mix-blend-mode: multiply; } // los gráficos toman el fondo de la página
+// Tablas de regresión (modelsummary) con el mismo encabezado que las demás
+table.tinytable { width: auto; min-width: 60%; margin: 1.4rem auto; border-bottom: 2px solid #D3D3D3; }
+table.tinytable > thead th { background-color: $primary !important; color: #ffffff !important; font-weight: 400; border: 0 !important; padding: .45rem .9rem; }
+table.tinytable > tbody td { padding: .3rem .9rem; border-color: #E8E5E1; }
+table.tinytable > tfoot td { font-size: .85rem; color: $gris; padding: .25rem .9rem; border: 0 !important; }
+table.tinytable > caption, .quarto-float-tbl figcaption { caption-side: top; text-align: center; color: $primary; font-weight: 600; font-style: normal; font-size: 1rem; }
+// Celular
 @media (max-width: 768px) {
-  body {
-    font-size: 1rem;
-  }
-  
-  h1 {
-    font-size: 2rem;
-  }
-  
-  h2 {
-    font-size: 1.5rem;
-  }
-  
-  h3 {
-    font-size: 1.25rem;
-  }
-  
-  .navbar-brand {
-    font-size: 1.1rem;
-  }
-  
-  table {
-    font-size: 0.85em;
-  }
+  body { font-size: 1rem; }
+  #title-block-header .title { font-size: 1.7rem; }
+  .cell-output-display, .gt_table { max-width: 100%; overflow-x: auto; }
 }
-
-// Animación suave al hacer scroll
-html {
-  scroll-behavior: smooth;
-}
-
-// Destacar código inline diferente de bloques
-p code, li code {
-  font-weight: 500;
-}
-
-// Mejora para el título del sitio
-.navbar-title {
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-// Estilo para badges o etiquetas
-.badge {
-  display: inline-block;
-  padding: 0.25em 0.6em;
-  font-size: 0.85em;
-  font-weight: 600;
-  border-radius: 3px;
-  background-color: $primary;
-  color: white;
-}
-
-// Mejora accesibilidad de contraste
-::selection {
-  background-color: $primary;
-  color: white;
-}
-
-// Estilos para divs de ejemplo o ejercicios
-.exercise, .example {
-  margin: 1.5em 0;
-  padding: 1em;
-  background-color: #FAFAFA;
-  border-left: 4px solid $accent;
-  border-radius: 0;
-  
-  .exercise-title, .example-title {
-    font-weight: 600;
-    color: $primary;
-    margin-bottom: 0.5em;
-  }
-}
+// Notas de tablas sin fondo blanco y cajas en los colores del sitio
+.gt_table .gt_sourcenotes, .gt_table .gt_footnotes, .gt_table .gt_sourcenote { background-color: transparent !important; }
+div.callout.callout-note, div.callout.callout-tip { border-left-color: $secondary !important; }
+div.callout.callout-warning, div.callout.callout-important, div.callout.callout-caution { border-left-color: $primary !important; }
+.callout .callout-icon::before { filter: grayscale(1); }
+// Fórmulas más anchas que la pantalla: se deslizan sin mover la página
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0 !important; padding: .15em 0; }

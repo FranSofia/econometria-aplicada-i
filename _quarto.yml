@@ -27,6 +27,8 @@ website:
       - icon: github
         href: https://github.com/FranSofia/econometria-aplicada-i
 
+lang: es
+
 format:
   html:
     theme: 
