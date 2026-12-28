@@ -127,7 +127,7 @@ Ojo, aquí las escalas van en direcciones opuestas, pero la conclusión es la mi
 
 # Resultados potenciales y sesgo de selección
 
-Para precisar el problema se usa el modelo de resultados potenciales, desarrollado por @rubin1974 y bautizado por @holland1986 como modelo causal de Rubin. Veamos, pues, cómo se plantea del modelo. Sea $D_i \in \{0,1\}$ una variable *dummy* que sirve como indicador de tratamiento, e. g. haber estado hospitalizado, e $Y_i$ el resultado de interés, e. g. la salud del individuo. Para cada individuo existen dos resultados *potenciales*: $Y_{1i}$, es decir, la salud que tendría si fuera tratado, e $Y_{0i}$, la que tendría si no lo fuera. Ambos resultados existen conceptualmente para todas las personas, lo que matemáticamente expresamos como para cada $i$. No obstante, empíricamente se observa solo un resultado posible para un $i$ de un valor concreto. Luego,
+Para precisar el problema se usa el modelo de resultados potenciales, desarrollado por @rubin1974 y bautizado por @holland1986 como modelo causal de Rubin. Veamos, pues, cómo se plantea el modelo. Sea $D_i \in \{0,1\}$ una variable *dummy* que sirve como indicador de tratamiento, e. g. haber estado hospitalizado, e $Y_i$ el resultado de interés, e. g. la salud del individuo. Para cada individuo existen dos resultados *potenciales*: $Y_{1i}$, es decir, la salud que tendría si fuera tratado, e $Y_{0i}$, la que tendría si no lo fuera. Ambos resultados existen conceptualmente para todas las personas, lo que matemáticamente expresamos con el subíndice $i$. No obstante, empíricamente se observa solo uno de los dos, según el valor que tome $D_i$. Luego,
 $$
 Y_i =
 \begin{cases}
@@ -138,22 +138,64 @@ Y_i =
 Y_i = Y_{0i} + (Y_{1i} - Y_{0i})\,D_i .
 $$
 
-Sabiendo esto, diremos que el **efecto causal** del tratamiento para el individuo $i$ es $\tau_i = Y_{1i} - Y_{0i}$. Con ello, aparece lo que @holland1986 llama el **problema fundamental de la inferencia causal**: como nunca se observan ambos resultados para la misma persona, $\tau_i$ no es observable. Ahora bien, lo que sí puede estimarse son promedios. Los dos más usados son:
+La expresión de la derecha parece más complicada de lo que es. Podemos pensar en $D_i$ como un interruptor. Si está apagado ($D_i = 0$), el segundo término desaparece y vemos la salud sin hospital, $Y_{0i}$. Si está encendido ($D_i = 1$), a esa salud se le suma lo que aporta el hospital, y vemos $Y_{1i}$.
 
-- el **efecto promedio _del_ tratamiento** (ATE, por sus siglas en inglés: *Average Treatment Effect*), $E[Y_{1i} - Y_{0i}]$, que promedia sobre toda la población;
-- el **efecto promedio _en_ los tratados** (ATT, por sus siglas en inglés: *Average Treatment Effect on the Treated*), $E[Y_{1i} - Y_{0i} \mid D_i = 1]$, que promedia solo sobre quienes recibieron el tratamiento.
+Sabiendo esto, diremos que el **efecto causal** del tratamiento para el individuo $i$ es $\tau_i = Y_{1i} - Y_{0i}$. Con ello, aparece lo que @holland1986 llama el **problema fundamental de la inferencia causal**: como nunca se observan ambos resultados para la misma persona, $\tau_i$ no es observable.
 
-Reforcemos lo que quiere decir tanto el ATE como el ATT. Primero, el ATE, refleja el efecto promedio de un tratamiento aplicado a toda una población. Por ejemplo, si definimos 
+Pensemos en Ana, que ayer se hospitalizó. Hoy podemos preguntarle cómo se siente, y su respuesta es $Y_{1i}$. Lo que no podemos saber es cómo se sentiría hoy si se hubiese quedado en su casa. Tampoco sirve compararla con ella misma la semana pasada, porque entremedio pudo haber mejorado o empeorado por su cuenta. Para conocer el efecto del hospital en Ana necesitaríamos ver dos versiones del mismo día, y solo ocurre una.
+
+Ahora bien, lo que sí puede estimarse son promedios. Los dos más usados son:
+
+- el **efecto promedio _del_ tratamiento** (ATE, por sus siglas en inglés: *Average Treatment Effect*), $\mathbb{E}[Y_{1i} - Y_{0i}]$, que promedia sobre toda la población;
+- el **efecto promedio _en_ los tratados** (ATT, por sus siglas en inglés: *Average Treatment Effect on the Treated*), $\mathbb{E}[Y_{1i} - Y_{0i} \mid D_i = 1]$, que promedia solo sobre quienes recibieron el tratamiento.
+
+Para seguir la diferencia entre ambos, imaginemos por un momento que sí pudiéramos ver los dos resultados potenciales. La tabla muestra a seis personas inventadas, con su salud medida de 1 (muy mala) a 7 (muy buena), igual que en la CASEN. Las tres primeras se hospitalizaron. En gris está lo que en la vida real nunca veríamos.
+
+```{r tabla-seis-personas}
+#| echo: false
+
+seis <- tibble(
+  Persona = c("Ana", "Bruno", "Carla", "Diego", "Elena", "Felipe"),
+  y0 = c(2, 3, 4, 5, 6, 7),
+  y1 = c(5, 5, 5, 5, 6, 7),
+  d  = c(1, 1, 1, 0, 0, 0)
+) |>
+  mutate(tau = y1 - y0, y = if_else(d == 1, y1, y0)) |>
+  select(Persona, d, y0, y1, tau, y)
+
+gris <- cell_text(color = "#A8A8A8", style = "italic")
+
+seis |>
+  gt(id = "seis-personas") |>   # id fijo: así la tabla no altera las simulaciones que siguen
+  tab_header(title = md("**Seis personas y sus dos resultados potenciales**")) |>
+  cols_label(
+    d = "Hospitalizada", y0 = "Salud sin hospital", y1 = "Salud con hospital",
+    tau = "Efecto", y = "Salud observada"
+  ) |>
+  fmt(columns = d, fns = \(x) if_else(x == 1, "Sí", "No")) |>
+  cols_align("center", columns = -Persona) |>
+  tab_style(gris, cells_body(columns = y0, rows = d == 1)) |>
+  tab_style(gris, cells_body(columns = y1, rows = d == 0)) |>
+  tab_style(gris, cells_body(columns = tau)) |>
+  tab_source_note("Datos inventados. En gris, lo que no se observa en la realidad.") |>
+  tabla_curso()
+```
+
+Reforcemos lo que quiere decir tanto el ATE como el ATT. Primero, el ATE refleja el efecto promedio de un tratamiento aplicado a toda una población. Por ejemplo, definamos
 $$
 \tau_{\text{ATE}} = \mathbb{E}(\tau_i) = \mathbb{E}\left[ Y_{1i} -Y_{0i}\right]
 $$
-como el efecto promedio de la aplicación de una política sobre la población. Entonces, podemos representar la variable dependiente (o de resultado) mediante un modelo de regresión simple tal que
+como el efecto promedio de la aplicación de una política sobre la población. Podemos representar, entonces, la variable dependiente (o de resultado) mediante un modelo de regresión simple tal que
 $$
 Y_i  = \beta_0 + \tau_i D_i + \varepsilon_i
 $$
-donde $\tau_i = Y_{1i} -Y_{0i}$ y $Y_{0i} = \mathbb{E}[Y_{0i}] + \varepsilon_i = \beta_0 + \varepsilon_i$. Entonces, $\tau_{\text{ATE}}$ se "interpreta como el cambio promedio en la variable de resultado cuando un individuo escogido al azar pasa aleatoriamente de ser participante [tratado] a no ser participante" [@bernal2011, p. 19]. Así, como bien mencionan @bernal2011, el parámetro $\tau_{\text{ATE}}$ es muy útil y relevante cuando se busca medir el impacto de una política universal, cuando se quiere observar un efecto en toda la población afectada.
+donde $\tau_i = Y_{1i} -Y_{0i}$ y $Y_{0i} = \mathbb{E}[Y_{0i}] + \varepsilon_i = \beta_0 + \varepsilon_i$. Entonces, $\tau_{\text{ATE}}$ se interpreta como el cambio promedio en la variable de resultado cuando un individuo escogido al azar pasa de no participar a participar del programa [@bernal2011, p. 19]^[En el libro la frase aparece en el sentido contrario, de participante a no participante. Como $\tau_i = Y_{1i} - Y_{0i}$, el cambio que se mide va de no ser tratado a serlo.]. Así, como bien mencionan @bernal2011, el parámetro $\tau_{\text{ATE}}$ es muy útil y relevante cuando se busca medir el impacto de una política universal, cuando se quiere observar un efecto en toda la población afectada.
 
-No obstante, generalmente nos encontraremos con tratamientos en subpoblaciones, como lo es en las políticas. Cuando se focaliza una política, no se mide un impacto en toda la población, sino solo en un subconjunto de ella. En este caso, el $ATT$ es el efecto que nos interesa. Este corresponde, como vimos, a la diferencia entre el promedio de la variable dependiente en el grupo de los tratados ($Y_{1i}$), y el promedio que *hubieran* obtenido los tratados si no se les hubiese tratado($Y_{0i} \mid D_i = 1$), tal que
+En palabras simples, el ATE responde qué pasaría, en promedio, si le aplicáramos el tratamiento a cualquiera. En nuestra tabla basta con promediar los seis efectos, $(3 + 2 + 1 + 0 + 0 + 0)/6 = 1$. Si eligiéramos a una de estas personas al azar y la hospitalizáramos, esperaríamos que su salud subiera un punto. Ninguna sube necesariamente un punto exacto, pues a Ana el hospital le sirve mucho y a Felipe, que está sano, no le aporta nada.
+
+El modelo de regresión dice lo mismo con otras palabras. $\beta_0$ es la salud promedio que tendría el grupo si nadie se hospitalizara, que aquí es 4,5. El término $\varepsilon_i$ es cuánto se aleja cada persona de ese promedio por razones ajenas al hospital, y $\tau_i$ es lo que el hospital le agrega. Ana parte 2,5 puntos por debajo del promedio y el hospital le suma 3, de modo que su salud observada es $4{,}5 + 3 - 2{,}5 = 5$.
+
+No obstante, generalmente nos encontraremos con tratamientos que llegan solo a una subpoblación, como suele ocurrir con las políticas públicas. Cuando se focaliza una política, no se mide un impacto en toda la población, sino solo en un subconjunto de ella. En este caso, el ATT, es decir, el efecto en quienes efectivamente recibieron el tratamiento, es el que nos interesa. Este corresponde, como vimos, a la diferencia entre el promedio de la variable dependiente en el grupo de los tratados ($Y_{1i} \mid D_i = 1$), y el promedio que *hubieran* obtenido los tratados si no se les hubiese tratado ($Y_{0i} \mid D_i = 1$), tal que
 $$
 \begin{aligned}
 \tau_{\text{ATT}} &= \mathbb{E}[\tau_i \mid D_i = 1]\\
@@ -161,23 +203,37 @@ $$
  &= \mathbb{E}[Y_{1i} \mid D_i = 1]- \mathbb{E}[Y_{0i} \mid D_i = 1]
 \end{aligned}
 $$
-Por lo tanto, en este caso, el operador de la esperanza condicional $\mathbb{E}[Y_{1i} \mid D_i = 1]$ es el valor esperado del individuo $i$ en su variable dependiente dado que fue tratado, i. e., el promedio de "la variable de resultado en el grupo de tratamiento en *presencia* del tratamiento" [@bernal2011, p. 19]. En cambio, el operador $\mathbb{E}[Y_{0i} \mid D_i = 1]$, conocido también como *contrafactual*, es el valor esperado de la variable dependiente $Y$ en el grupo de tratamiento en *ausencia* de tratamiento^[Evidentemente, este es un resultado hipotético, un promedio contrafactual no queda registrado en los datos, ni se observa como tal [@bernal2011]. Más adelante veremos cómo nos será útil, sin embargo, usar un contrafactual.]. 
+Por lo tanto, en este caso, la esperanza condicional $\mathbb{E}[Y_{1i} \mid D_i = 1]$ es el valor esperado de la variable dependiente entre quienes fueron tratados, i. e., el promedio de "la variable de resultado en el grupo de tratamiento en *presencia* del tratamiento" [@bernal2011, p. 19]. En cambio, $\mathbb{E}[Y_{0i} \mid D_i = 1]$, conocido también como *contrafactual*, es el valor esperado de la variable dependiente $Y$ en el grupo de tratamiento en *ausencia* de tratamiento^[Evidentemente, este es un resultado hipotético, un promedio contrafactual no queda registrado en los datos, ni se observa como tal [@bernal2011, p. 20]. Más adelante veremos cómo aproximarlo con un grupo de comparación.].
 
-Cabe destacar que, cuando los efectos son heterogéneos, ambos pueden diferir. También puede interesar el efecto en un subgrupo con características $X_i = x$, $\text{ATE}(x) = E[Y_{1i} - Y_{0i} \mid X_i = x]$.
+Lo importante es que ambos términos hablan de **las mismas personas**, porque los dos están condicionados en $D_i = 1$. Lo único que cambia entre uno y otro es si recibieron o no el tratamiento. En la tabla son Ana, Bruno y Carla. Con hospital, su salud promedio es $(5 + 5 + 5)/3 = 5$, y eso lo vemos en los datos. Sin hospital habría sido $(2 + 3 + 4)/3 = 3$, y eso no lo vemos. El ATT es la diferencia, 2 puntos.
 
-Considérese ahora lo que entrega la comparación ingenua entre tratados y no tratados. Sumando y restando $E[Y_{0i} \mid D_i = 1]$, el resultado contrafactual promedio de los tratados, se obtiene la descomposición central de la sesión:
+Cabe destacar que, cuando los efectos son heterogéneos, ambos pueden diferir. En el ejemplo, el ATT es 2 y el ATE es 1, porque se hospitalizan justamente quienes más ganan con hacerlo. Cuál de los dos conviene mirar depende de la pregunta. Si queremos saber si el hospital les sirve a sus pacientes, interesa el ATT. Si alguien propusiera hospitalizar a todo el mundo, habría que mirar el ATE. También puede interesar el efecto en un subgrupo con características $X_i = x$, $\text{ATE}(x) = \mathbb{E}[Y_{1i} - Y_{0i} \mid X_i = x]$.
+
+Considérese ahora lo que entrega la comparación ingenua entre tratados y no tratados, que es la única que podemos hacer directamente con los datos. Sumando y restando $\mathbb{E}[Y_{0i} \mid D_i = 1]$, el resultado contrafactual promedio de los tratados, se obtiene la descomposición central de la sesión:
 
 $$
-\underbrace{E[Y_i \mid D_i = 1] - E[Y_i \mid D_i = 0]}_{\text{diferencia observada}}
-= \underbrace{E[Y_{1i} - Y_{0i} \mid D_i = 1]}_{\text{ATT}}
-+ \underbrace{E[Y_{0i} \mid D_i = 1] - E[Y_{0i} \mid D_i = 0]}_{\text{sesgo de selección}} .
+\begin{aligned}
+\underbrace{\mathbb{E}[Y_i \mid D_i = 1] - \mathbb{E}[Y_i \mid D_i = 0]}_{\text{diferencia observada}}
+&= \underbrace{\mathbb{E}[Y_{1i} - Y_{0i} \mid D_i = 1]}_{\text{ATT}} \\
+&\quad + \underbrace{\mathbb{E}[Y_{0i} \mid D_i = 1] - \mathbb{E}[Y_{0i} \mid D_i = 0]}_{\text{sesgo de selección}} .
+\end{aligned}
 $$ {#eq-descomposicion}
 
-La diferencia observada es igual al efecto en los tratados más un término que compara a los dos grupos *en ausencia de tratamiento*. En el ejemplo del hospital, quienes se hospitalizan habrían tenido peor salud aunque no se hubieran hospitalizado, de modo que $E[Y_{0i} \mid D_i = 1] < E[Y_{0i} \mid D_i = 0]$ si $Y$ mide buena salud. El sesgo es negativo y puede ser tan grande que oculte por completo un efecto positivo. Buena parte de la econometría aplicada consiste, en el fondo, en encontrar formas de neutralizar ese término.
+La diferencia observada es igual al efecto en los tratados más un término que compara a los dos grupos *en ausencia de tratamiento*. En el ejemplo del hospital, quienes se hospitalizan habrían tenido peor salud aunque no se hubieran hospitalizado, de modo que $\mathbb{E}[Y_{0i} \mid D_i = 1] < \mathbb{E}[Y_{0i} \mid D_i = 0]$ si $Y$ mide buena salud. El sesgo es negativo y puede ser tan grande que oculte por completo un efecto positivo.
+
+Volvamos a la tabla, pero mirando solo la última columna, que es lo que tendría quien investiga. Los hospitalizados reportan una salud promedio de 5 y los no hospitalizados de 6. La diferencia es $5 - 6 = -1$, y cualquiera concluiría que el hospital enferma. Sin embargo, sabemos que a los hospitalizados les hizo bien, porque el ATT es 2. ¿De dónde sale el signo negativo? De que Ana, Bruno y Carla ya estaban peor. Sin hospital habrían promediado 3, mientras que los demás promedian 6, así que partían con 3 puntos de desventaja. Las cuentas cuadran exactamente,
+
+$$
+\underbrace{-1}_{\text{diferencia observada}} = \underbrace{2}_{\text{ATT}} + \underbrace{(3 - 6)}_{\text{sesgo de selección}} .
+$$
+
+El hospital les devolvió 2 de los 3 puntos que les faltaban, y por eso siguen por debajo. Dicho de otro modo, el error de la comparación ingenua está en usar a Diego, Elena y Felipe como si mostraran lo que les habría pasado a los otros tres sin hospital. Para que eso funcionara, ambos grupos tendrían que haber sido parecidos desde antes.
+
+Buena parte de la econometría aplicada consiste, en el fondo, en encontrar formas de neutralizar ese sesgo.
 
 ## Una simulación
 
-La descomposición es una identidad, y puede verificarse con datos simulados en que, a diferencia de la realidad, se conocen ambos resultados potenciales. En la simulación siguiente la salud de base varía entre personas, los más enfermos tienen más probabilidad de hospitalizarse y el hospital mejora la salud de todos en 0,3 desviaciones estándar.
+Con seis personas la descomposición se puede seguir a mano. Como es una identidad, se cumple siempre, y puede verificarse también con una muestra grande de datos simulados en que, a diferencia de la realidad, se conocen ambos resultados potenciales. En la simulación siguiente la salud de base varía entre personas, los más enfermos tienen más probabilidad de hospitalizarse y el hospital mejora la salud de todos en 0,3 desviaciones estándar.
 
 ```{r sim-seleccion}
 n <- 10000
@@ -210,7 +266,9 @@ tibble(
   tabla_curso()
 ```
 
-Con autoselección, la diferencia observada es negativa aunque el efecto verdadero es positivo: el sesgo de selección domina. Con asignación aleatoria, el sesgo es prácticamente cero y la diferencia de medias recupera el efecto de 0,3. La @sec-experimentos explica por qué.
+Con autoselección, la diferencia observada es negativa aunque el efecto verdadero es positivo: el sesgo de selección domina. Con asignación aleatoria, el sesgo es prácticamente cero y la diferencia de medias recupera el efecto de 0,3.
+
+Es la misma historia de Ana, Bruno y Carla, ahora con diez mil personas. En la primera columna el hospital ayuda a todos en 0,3, pero quienes llegan a él estaban tanto peor que el resto que la comparación simple sugiere que hace daño. En la segunda, es una moneda la que decide quién se hospitaliza. Como la moneda no sabe quién está enfermo, ambos grupos parten prácticamente iguales, y la diferencia que aparece después se debe al hospital. La @sec-experimentos lo explica con más detalle.
 
 # Validez del análisis empírico
 
