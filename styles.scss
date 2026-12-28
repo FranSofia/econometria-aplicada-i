@@ -5,8 +5,14 @@ $code-bg: #F1EFEC; $code-color: #69000C;
 $font-family-sans-serif: "EB Garamond", Georgia, serif;
 $font-family-monospace: "Fira Code", Consolas, monospace;
 $headings-font-family: "EB Garamond", Georgia, serif;
-$font-weight-base: 500; $font-size-base: 1.3rem; // tamaño
-$h1-font-size: 1.75rem; $h2-font-size: 1.5rem; $h3-font-size: 1.3rem;
+$font-weight-base: 500; $font-size-base: 1.3rem; // tamaño del texto
+$h1-font-size: 1.9rem; $h2-font-size: 1.5rem; $h3-font-size: 1.32rem;
+// Tamaños del resto. EB Garamond se ve más chica que Fira con el mismo número,
+// por eso las medidas en Garamond son mayores que las de Fira.
+$t-tabla:   1.14rem;  // tablas, leyendas, referencias, cajas (Garamond)
+$t-nota:    1rem;     // notas al pie de las tablas (Garamond)
+$t-menu:    .9rem;    // índice lateral, menú, autoría (Fira Sans)
+$t-codigo:  .9rem;    // bloques de código (Fira Code)
 $headings-color: $primary; $headings-font-weight: 600;
 $link-color: $primary; $link-hover-color: #7F000D; $link-decoration: none; $link-hover-decoration: underline;
 $navbar-bg: $primary; $navbar-fg: #ffffff; $navbar-hl: #E0C5C6;
@@ -15,16 +21,17 @@ $navbar-bg: $primary; $navbar-fg: #ffffff; $navbar-hl: #E0C5C6;
 $ui: "Fira Sans", sans-serif; $gris: #464646; $linea: #DAD6D1;
 html { scroll-behavior: smooth; }
 body { line-height: 1.65; font-variant-numeric: oldstyle-nums proportional-nums; }
-.navbar, #TOC, .quarto-title-meta, .nav-footer, .dropdown-menu, .code-tools-button, summary { font-family: $ui; font-variant-numeric: lining-nums; }
+.navbar, #TOC, .quarto-title-meta, .nav-footer, .dropdown-menu, .code-tools-button, summary { font-family: $ui; font-weight: 400; font-variant-numeric: lining-nums; }
 .navbar { border-bottom: 1px solid darken($primary, 6%); }
 .navbar-brand { font-weight: 600; font-size: 1.05rem; }
-.navbar .nav-link { font-size: .95rem; }
+.navbar .nav-link { font-size: .95rem; font-weight: 400; }
 .dropdown-item { font-size: .92rem; }
 // Portada de cada página
-#title-block-header .title { font-size: 2.4rem; font-weight: 700; color: $primary; border: 0; margin-bottom: .2rem; }
-#title-block-header .subtitle { font-style: italic; font-size: 1.4rem; color: $gris; }
+#title-block-header .title { font-size: 2.45rem; line-height: 1.15; font-weight: 700; color: $primary; border: 0; margin-bottom: .2rem; }
+#title-block-header .subtitle { font-style: italic; font-weight: 500; font-size: 1.4rem; line-height: 1.35; color: $gris; }
 #title-block-header { border-bottom: 1px solid $primary; padding-bottom: .6rem; margin-bottom: 1.8rem; }
-.quarto-title-meta-heading { color: $text-muted; }
+.quarto-title-meta .quarto-title-meta-heading { font-size: .78rem !important; font-weight: 400; color: $text-muted; }
+.quarto-title-meta .quarto-title-meta-contents p { font-size: $t-menu; font-weight: 400; }
 // Títulos, como en los apuntes en PDF
 main h1, main h2, main h3, main h4 { border: 0; line-height: 1.25; opacity: 1; }
 main section > h1, main section > h2.anchored { padding-bottom: 0; }
@@ -33,44 +40,56 @@ main section.level2 > h2 { font-weight: 600; font-variant-caps: small-caps; lett
 main section.level3 > h3 { font-weight: 600; font-variant-caps: small-caps; color: $gris; }
 .header-section-number { color: inherit; margin-right: .35em; }
 // Índice lateral
-#TOC { font-size: .86rem; }
+#TOC, #TOC > ul > li > a.nav-link { font-size: $t-menu; font-weight: 400; }
+#toc-title { font-size: $t-menu; font-weight: 600; }
 #TOC a.nav-link { color: $text-muted; }
 #TOC a.nav-link.active { color: $primary; border-left-color: $primary; font-weight: 500; }
 // Código
 div.sourceCode { background: $code-bg; border: 1px solid $linea; border-left: 3px solid $primary; border-radius: 2px; }
-pre.sourceCode { font-size: .82em; }
+pre.sourceCode, pre.sourceCode code { font-size: $t-codigo; font-weight: 400; line-height: 1.55; }
 pre { background: transparent; }
-p code:not(.sourceCode), li code:not(.sourceCode), td code { padding: .1em .3em; border-radius: 2px; font-size: .84em; }
-.cell-output > pre { background: transparent; border-left: 3px solid $linea; padding: .4em 1em; font-size: .82em; }
+p code:not(.sourceCode), li code:not(.sourceCode), td code { padding: .1em .3em; border-radius: 2px; font-size: .74em; font-weight: 400; }
+.cell-output > pre { background: transparent; border-left: 3px solid $linea; padding: .4em 1em; font-size: $t-codigo; font-weight: 400; }
 // Tablas: números alineados y sin sombreado
-table { font-variant-numeric: lining-nums tabular-nums; font-size: .95rem; }
+table { font-variant-numeric: lining-nums tabular-nums; font-size: $t-tabla; line-height: 1.4; }
+.cell-output-display { overflow-x: auto; }
 main > table thead, main section > table thead { border-bottom: 1.5px solid $primary; border-top: 1.5px solid $primary; color: $primary; }
 .gt_table, .gt_table * { font-family: $font-family-sans-serif !important; }
-.gt_table { background: transparent !important; font-size: .95rem !important; }
+.gt_table { background: transparent !important; font-size: $t-tabla !important; line-height: 1.4; }
+.gt_table .gt_row, .gt_table .gt_col_heading, .gt_table .gt_column_spanner_outer { font-weight: 500 !important; padding-left: .7rem !important; padding-right: .7rem !important; }
+.gt_table .gt_title { font-size: 1.25rem !important; }
+.gt_table .gt_sourcenote, .gt_table .gt_footnote { font-size: $t-nota !important; padding: .4rem .7rem !important; }
 .gt_col_heading, .gt_title, .gt_column_spanner, .gt_column_spanner_outer { font-family: $font-family-sans-serif !important; }
 .gt_row { border-top-color: #E8E5E1 !important; }
 .gt_sourcenote, .gt_from_md { font-variant-numeric: lining-nums; }
+#refs a, a.uri { overflow-wrap: anywhere; } // los enlaces largos se cortan en vez de salirse
 // Figuras
-figcaption, .figure-caption { font-size: .92rem; font-style: italic; color: $gris; }
+figcaption, .figure-caption { font-size: $t-tabla; font-style: italic; color: $gris; }
 main img { border: 0; }
 // Citas, notas y cajas
-blockquote { border-left: 3px solid $primary; color: $gris; font-style: italic; padding: .2em 0 .2em 1.1em; }
+blockquote { border-left: 3px solid $primary; color: $gris; font-style: italic; font-size: 1.22rem; padding: .2em 0 .2em 1.1em; }
 .callout { border-radius: 2px; }
-.footnotes, #refs { font-size: .93rem; }
+.callout .callout-body, .callout .callout-body-container, .callout .callout-title { font-size: $t-tabla !important; font-weight: 500; line-height: 1.5; }
+.footnotes, .footnotes p, .footnotes li, #refs, #refs .csl-entry { font-size: $t-tabla; line-height: 1.5; }
 mjx-container { font-variant-numeric: normal; }
 ::selection { background: #E0C5C6; }
-summary { font-size: .9rem; color: $text-muted; }
+summary { font-size: $t-menu; color: $text-muted; }
 main img { mix-blend-mode: multiply; } // los gráficos toman el fondo de la página
 // Tablas de regresión (modelsummary) con el mismo encabezado que las demás
 table.tinytable { width: auto; min-width: 60%; margin: 1.4rem auto; border-bottom: 2px solid #D3D3D3; }
-table.tinytable > thead th { background-color: $primary !important; color: #ffffff !important; font-weight: 400; border: 0 !important; padding: .45rem .9rem; }
+table.tinytable > thead th { background-color: $primary !important; color: #ffffff !important; font-weight: 500; border: 0 !important; padding: .45rem .9rem; }
 table.tinytable > tbody td { padding: .3rem .9rem; border-color: #E8E5E1; }
-table.tinytable > tfoot td { font-size: .85rem; color: $gris; padding: .25rem .9rem; border: 0 !important; }
-table.tinytable > caption, .quarto-float-tbl figcaption { caption-side: top; text-align: center; color: $primary; font-weight: 600; font-style: normal; font-size: 1rem; }
+table.tinytable > thead th:not(:first-child), table.tinytable > tbody td:not(:first-child) { text-align: center; }
+table.tinytable > tfoot td { font-size: $t-nota; color: $gris; padding: .25rem .9rem; border: 0 !important; }
+table.tinytable > caption, .quarto-float-tbl figcaption { caption-side: top; text-align: center; color: $primary; font-weight: 600; font-style: normal; font-size: 1.2rem; }
 // Celular
 @media (max-width: 768px) {
   body { font-size: 1.2rem; }
-  #title-block-header .title { font-size: 1.7rem; }
+  #title-block-header .title { font-size: 1.9rem; }
+  #title-block-header .subtitle { font-size: 1.25rem; }
+  main section.level1 > h1 { font-size: 1.6rem; }
+  main section.level2 > h2 { font-size: 1.35rem; }
+  .gt_table, table.tinytable { font-size: 1.05rem !important; }
   .cell-output-display, .gt_table { max-width: 100%; overflow-x: auto; }
 }
 // Notas de tablas sin fondo blanco y cajas en los colores del sitio
