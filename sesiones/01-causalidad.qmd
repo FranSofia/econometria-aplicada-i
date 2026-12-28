@@ -46,7 +46,7 @@ hay_datos  <- file.exists(ruta_chong)
 
 # Introducción {-}
 
-Esta sesión abre el curso con la pregunta que lo recorre entero: cuándo una relación entre dos variables nos dice algo sobre lo que ocurriría si interviniéramos una de ellas. Es decir, cuándo la variación de una variable ---e.g. $X$---, al relacionarse con otra ---e.g. $Y$---, *afecta* a esa otra variable. Para responderla se introduce el marco de resultados potenciales, se formaliza el sesgo de selección y se muestra por qué la asignación aleatoria lo elimina. El resto de la sesión se dedica a lo que ocurre cuando ese ideal se lleva a la práctica: cómo se analiza un experimento con regresión, qué amenazas aparecen en terreno y cómo se hace inferencia y se calcula la potencia de un diseño. La sesión cierra con una aplicación en R sobre un experimento real de educación sexual en Colombia [@chong2020].
+Esta sesión abre el curso con la pregunta que lo recorre entero: cuándo una relación entre dos variables nos dice algo sobre lo que ocurriría si interviniéramos una de ellas. Es decir, cuándo la variación de una variable ---e.g. $X$---, al relacionarse con otra ---e.g. $Y$---, *afecta* a esa otra variable. Para responderla se introduce el marco de resultados potenciales, se formaliza el sesgo de selección y se muestra por qué la asignación aleatoria lo elimina. El resto de la sesión se dedica a lo que ocurre cuando ese ideal se lleva a la práctica: cómo se Rosaliza un experimento con regresión, qué amenazas aparecen en terreno y cómo se hace inferencia y se calcula la potencia de un diseño. La sesión cierra con una aplicación en R sobre un experimento real de educación sexual en Colombia [@chong2020].
 
 Las lecturas obligatorias son los capítulos 1 a 3 de *Mostly Harmless Econometrics* [@angrist2009] y las secciones 1 a 6 del manual de @duflo2007. La clase se apoya, además, en @imbens2009, @athey2017 y @krueger1999.
 
@@ -142,7 +142,7 @@ La expresión de la derecha parece más complicada de lo que es. Podemos pensar 
 
 Sabiendo esto, diremos que el **efecto causal** del tratamiento para el individuo $i$ es $\tau_i = Y_{1i} - Y_{0i}$. Con ello, aparece lo que @holland1986 llama el **problema fundamental de la inferencia causal**: como nunca se observan ambos resultados para la misma persona, $\tau_i$ no es observable.
 
-Pensemos en Ana, que ayer se hospitalizó. Hoy podemos preguntarle cómo se siente, y su respuesta es $Y_{1i}$. Lo que no podemos saber es cómo se sentiría hoy si se hubiese quedado en su casa. Tampoco sirve compararla con ella misma la semana pasada, porque entremedio pudo haber mejorado o empeorado por su cuenta. Para conocer el efecto del hospital en Ana necesitaríamos ver dos versiones del mismo día, y solo ocurre una.
+Pensemos en Rosa, que ayer se hospitalizó. Hoy podemos preguntarle cómo se siente, y su respuesta es $Y_{1i}$. Lo que no podemos saber es cómo se sentiría hoy si se hubiese quedado en su casa. Tampoco sirve compararla con ella misma la semRosa pasada, porque entremedio pudo haber mejorado o empeorado por su cuenta. Para conocer el efecto del hospital en Rosa necesitaríamos ver dos versiones del mismo día, y solo ocurre una.
 
 Ahora bien, lo que sí puede estimarse son promedios. Los dos más usados son:
 
@@ -153,9 +153,11 @@ Para seguir la diferencia entre ambos, imaginemos por un momento que sí pudiér
 
 ```{r tabla-seis-personas}
 #| echo: false
+#| label: tbl-ejemplo-ficticio
+#| tbl-cap: "Ejemplo ficticio"
 
 seis <- tibble(
-  Persona = c("Ana", "Bruno", "Carla", "Diego", "Elena", "Felipe"),
+  Persona = c("Rosa", "Carlitos", "Vladimir", "José", "Gillian", "Heidi"),
   y0 = c(2, 3, 4, 5, 6, 7),
   y1 = c(5, 5, 5, 5, 6, 7),
   d  = c(1, 1, 1, 0, 0, 0)
@@ -189,13 +191,13 @@ como el efecto promedio de la aplicación de una política sobre la población. 
 $$
 Y_i  = \beta_0 + \tau_i D_i + \varepsilon_i
 $$
-donde $\tau_i = Y_{1i} -Y_{0i}$ y $Y_{0i} = \mathbb{E}[Y_{0i}] + \varepsilon_i = \beta_0 + \varepsilon_i$. Entonces, $\tau_{\text{ATE}}$ se interpreta como el cambio promedio en la variable de resultado cuando un individuo escogido al azar pasa de no participar a participar del programa [@bernal2011, p. 19]^[En el libro la frase aparece en el sentido contrario, de participante a no participante. Como $\tau_i = Y_{1i} - Y_{0i}$, el cambio que se mide va de no ser tratado a serlo.]. Así, como bien mencionan @bernal2011, el parámetro $\tau_{\text{ATE}}$ es muy útil y relevante cuando se busca medir el impacto de una política universal, cuando se quiere observar un efecto en toda la población afectada.
+donde $\tau_i = Y_{1i} -Y_{0i}$ y $Y_{0i} = \mathbb{E}[Y_{0i}] + \varepsilon_i = \beta_0 + \varepsilon_i$. Entonces, $\tau_{\text{ATE}}$ se interpreta como el cambio promedio en la variable de resultado cuando un individuo escogido al azar pasa de no participar a participar del programa [@bernal2011, p. 19]^[En el libro la frase aparece en el sentido contrario, de participante a no participante. Como $\tau_i = Y_{1i} - Y_{0i}$, el cambio que se mide va de no ser tratado a serlo. Textualmente, @bernal2011 dicen que el "efecto $\tau_{\text{ATE}}$ se interpreta como el cambio promedio en la variable de resultado cuando un  individuo  escogido al azar pasa aleatoriamente de **ser participante** a **no ser participante**" (p. 19, *enfásis propio*).]. Así, como bien mencionan @bernal2011, el parámetro $\tau_{\text{ATE}}$ es muy útil y relevante cuando se busca medir el impacto de una política universal, cuando se quiere observar un efecto en toda la población afectada.
 
-En palabras simples, el ATE responde qué pasaría, en promedio, si le aplicáramos el tratamiento a cualquiera. En nuestra tabla basta con promediar los seis efectos, $(3 + 2 + 1 + 0 + 0 + 0)/6 = 1$. Si eligiéramos a una de estas personas al azar y la hospitalizáramos, esperaríamos que su salud subiera un punto. Ninguna sube necesariamente un punto exacto, pues a Ana el hospital le sirve mucho y a Felipe, que está sano, no le aporta nada.
+En palabras simples, el ATE responde qué pasaría, en promedio, si le aplicáramos el tratamiento a cualquiera. En nuestra tabla basta con promediar los seis efectos, $(3 + 2 + 1 + 0 + 0 + 0)/6 = 1$. Si eligiéramos a una de estas personas al azar y la hospitalizáramos, esperaríamos que su salud subiera un punto. Ninguna sube necesariamente un punto exacto, pues a Rosa el hospital le sirve mucho y a Heidi, que está sano, no le aporta nada.
 
-El modelo de regresión dice lo mismo con otras palabras. $\beta_0$ es la salud promedio que tendría el grupo si nadie se hospitalizara, que aquí es 4,5. El término $\varepsilon_i$ es cuánto se aleja cada persona de ese promedio por razones ajenas al hospital, y $\tau_i$ es lo que el hospital le agrega. Ana parte 2,5 puntos por debajo del promedio y el hospital le suma 3, de modo que su salud observada es $4{,}5 + 3 - 2{,}5 = 5$.
+El modelo de regresión dice lo mismo con otras palabras. $\beta_0$ es la salud promedio que tendría el grupo si nadie se hospitalizara, que aquí es 4,5. El término $\varepsilon_i$ es cuánto se aleja cada persona de ese promedio por razones ajenas al hospital, y $\tau_i$ es lo que el hospital le agrega. Rosa parte 2,5 puntos por debajo del promedio y el hospital le suma 3, de modo que su salud observada es $4{,}5 + 3 - 2{,}5 = 5$.
 
-No obstante, generalmente nos encontraremos con tratamientos que llegan solo a una subpoblación, como suele ocurrir con las políticas públicas. Cuando se focaliza una política, no se mide un impacto en toda la población, sino solo en un subconjunto de ella. En este caso, el ATT, es decir, el efecto en quienes efectivamente recibieron el tratamiento, es el que nos interesa. Este corresponde, como vimos, a la diferencia entre el promedio de la variable dependiente en el grupo de los tratados ($Y_{1i} \mid D_i = 1$), y el promedio que *hubieran* obtenido los tratados si no se les hubiese tratado ($Y_{0i} \mid D_i = 1$), tal que
+No obstante, generalmente nos encontraremos con tratamientos que llegan solo a una subpoblación, como suele ocurrir con las políticas públicas. Cuando se focaliza una política, no se mide un impacto en toda la población, sino solo en un subconjunto de ella. En este caso, el ATT, es decir, el efecto *en* quienes efectivamente recibieron el tratamiento, es el que nos interesa. Este corresponde, como vimos, a la diferencia entre el promedio de la variable dependiente en el grupo de los tratados ($Y_{1i} \mid D_i = 1$), y el promedio que *hubieran* obtenido los tratados si no se les hubiese tratado ($Y_{0i} \mid D_i = 1$), tal que
 $$
 \begin{aligned}
 \tau_{\text{ATT}} &= \mathbb{E}[\tau_i \mid D_i = 1]\\
@@ -205,11 +207,13 @@ $$
 $$
 Por lo tanto, en este caso, la esperanza condicional $\mathbb{E}[Y_{1i} \mid D_i = 1]$ es el valor esperado de la variable dependiente entre quienes fueron tratados, i. e., el promedio de "la variable de resultado en el grupo de tratamiento en *presencia* del tratamiento" [@bernal2011, p. 19]. En cambio, $\mathbb{E}[Y_{0i} \mid D_i = 1]$, conocido también como *contrafactual*, es el valor esperado de la variable dependiente $Y$ en el grupo de tratamiento en *ausencia* de tratamiento^[Evidentemente, este es un resultado hipotético, un promedio contrafactual no queda registrado en los datos, ni se observa como tal [@bernal2011, p. 20]. Más adelante veremos cómo aproximarlo con un grupo de comparación.].
 
-Lo importante es que ambos términos hablan de **las mismas personas**, porque los dos están condicionados en $D_i = 1$. Lo único que cambia entre uno y otro es si recibieron o no el tratamiento. En la tabla son Ana, Bruno y Carla. Con hospital, su salud promedio es $(5 + 5 + 5)/3 = 5$, y eso lo vemos en los datos. Sin hospital habría sido $(2 + 3 + 4)/3 = 3$, y eso no lo vemos. El ATT es la diferencia, 2 puntos.
+Lo importante es que ambos términos hablan de **las mismas personas**, porque los dos están condicionados en $D_i = 1$. En el fondo, se compara la esperanza (condicional) de $Y_{1i}$ y $Y_{0i}$ cuando ambas están condicional a que $D_i=1$. Lo único que cambia entre uno y otro es si recibieron o no el tratamiento. En la @tbl-ejemplo-ficticio son Rosa, Carlitos y Vladimir. Con hospital, su salud promedio es $(5 + 5 + 5)/3 = 5$, y eso lo vemos en los datos. Sin hospital habría sido $(2 + 3 + 4)/3 = 3$, y eso no lo vemos. El ATT es la diferencia, 2 puntos.
 
-Cabe destacar que, cuando los efectos son heterogéneos, ambos pueden diferir. En el ejemplo, el ATT es 2 y el ATE es 1, porque se hospitalizan justamente quienes más ganan con hacerlo. Cuál de los dos conviene mirar depende de la pregunta. Si queremos saber si el hospital les sirve a sus pacientes, interesa el ATT. Si alguien propusiera hospitalizar a todo el mundo, habría que mirar el ATE. También puede interesar el efecto en un subgrupo con características $X_i = x$, $\text{ATE}(x) = \mathbb{E}[Y_{1i} - Y_{0i} \mid X_i = x]$.
+Cabe destacar que, cuando los efectos son heterogéneos, ambos pueden diferir. En el ejemplo, el ATT es 2 y el ATE es 1, porque se hospitalizan justamente quienes más gRosan con hacerlo. La pregunta central para la ciencia social, por tanto, es **cuál de los dos efectos conviene mirar**, lo que depende de la pregunta de investigación. Si queremos saber si el hospital les sirve a sus pacientes, interesa el ATT. Si alguien propusiera hospitalizar a todo el mundo, habría que mirar el ATE. También puede interesar el efecto en un subgrupo con características particular, tal que $X_i = x$. En tal caso, $\text{ATE}(x) = \mathbb{E}[Y_{1i} - Y_{0i} \mid X_i = x]$. Es decir, se compara la esperanza condicional de $Y_{1i}$ y $Y_{0i}$ dado que pertenezcan a $X_i =x$.
 
-Considérese ahora lo que entrega la comparación ingenua entre tratados y no tratados, que es la única que podemos hacer directamente con los datos. Sumando y restando $\mathbb{E}[Y_{0i} \mid D_i = 1]$, el resultado contrafactual promedio de los tratados, se obtiene la descomposición central de la sesión:
+## Sesgo de selección
+
+Ahora bien, ¿qué pasaría si comparáramos tratados con no tratados de manera directa? Considérese lo que entrega esa comparación ingenua, que es, de hecho, la única que podemos hacer directamente con los datos ---por el problema que plantea @holland1986---. Sumando y restando $\mathbb{E}[Y_{0i} \mid D_i = 1]$, el resultado contrafactual promedio de los tratados, se obtiene la descomposición central de la sesión:
 
 $$
 \begin{aligned}
@@ -219,17 +223,17 @@ $$
 \end{aligned}
 $$ {#eq-descomposicion}
 
-La diferencia observada es igual al efecto en los tratados más un término que compara a los dos grupos *en ausencia de tratamiento*. En el ejemplo del hospital, quienes se hospitalizan habrían tenido peor salud aunque no se hubieran hospitalizado, de modo que $\mathbb{E}[Y_{0i} \mid D_i = 1] < \mathbb{E}[Y_{0i} \mid D_i = 0]$ si $Y$ mide buena salud. El sesgo es negativo y puede ser tan grande que oculte por completo un efecto positivo.
+Como se ve, la diferencia observada es igual al efecto en los tratados (ATT) más un término que compara a los dos grupos *en ausencia de tratamiento*. En el ejemplo del hospital, quienes se hospitalizan habrían tenido peor salud aunque no se hubieran hospitalizado. A su vez, quienes no se hospitalizaron probablemente tenían buena salud y no lo necesitaban. De modo que $\mathbb{E}[Y_{0i} \mid D_i = 1] < \mathbb{E}[Y_{0i} \mid D_i = 0]$, si $Y$ mide buena salud. Entonces, el grupo que se hospitaliza ya partía en desventaja, y la comparación directa confunde esa desventaja previa con el efecto del hospital. Por eso el sesgo es negativo, y puede ser tan grande que oculte por completo un efecto positivo. En la @tbl-ejemplo-ficticio, $\mathbb{E}[Y_{0i} \mid D_i = 1]$ sería el valor de Rosa, Carlitos y Vladimir si no hubieran ido al hospital, que no ocurrió, pero que "hubiera sido" más bajo que después de la hospitalización y, además, es menor a José, Gillian y Heidi, que no se hospitalizaron. En cambio, $\mathbb{E}[Y_{0i} \mid D_i = 0]$ es el promedio de José, Gillian y Heidi sin hospital, que sí ocurrió. Por ello, $\mathbb{E}[Y_{0i} \mid D_i = 1] < \mathbb{E}[Y_{0i} \mid D_i = 0]$. 
 
-Volvamos a la tabla, pero mirando solo la última columna, que es lo que tendría quien investiga. Los hospitalizados reportan una salud promedio de 5 y los no hospitalizados de 6. La diferencia es $5 - 6 = -1$, y cualquiera concluiría que el hospital enferma. Sin embargo, sabemos que a los hospitalizados les hizo bien, porque el ATT es 2. ¿De dónde sale el signo negativo? De que Ana, Bruno y Carla ya estaban peor. Sin hospital habrían promediado 3, mientras que los demás promedian 6, así que partían con 3 puntos de desventaja. Las cuentas cuadran exactamente,
+Sigamos profundizando en la @tbl-ejemplo-ficticio, pero mirando solo la última columna, que es lo que tendría quien investiga. Los hospitalizados reportan una salud promedio de 5 y los no hospitalizados de 6. La diferencia es $5 - 6 = -1$, y cualquiera concluiría que el hospital enferma. Sin embargo, sabemos que a los hospitalizados les hizo bien, porque el ATT es 2. ¿De dónde sale el signo negativo? De que Rosa, Carlitos y Vladimir ya estaban peor. Sin hospital habrían promediado 3, mientras que los demás promedian 6, así que partían con 3 puntos de desventaja. Las cuentas cuadran exactamente,
 
 $$
 \underbrace{-1}_{\text{diferencia observada}} = \underbrace{2}_{\text{ATT}} + \underbrace{(3 - 6)}_{\text{sesgo de selección}} .
 $$
 
-El hospital les devolvió 2 de los 3 puntos que les faltaban, y por eso siguen por debajo. Dicho de otro modo, el error de la comparación ingenua está en usar a Diego, Elena y Felipe como si mostraran lo que les habría pasado a los otros tres sin hospital. Para que eso funcionara, ambos grupos tendrían que haber sido parecidos desde antes.
+El hospital les devolvió 2 de los 3 puntos que les faltaban, y por eso siguen por debajo. Dicho de otro modo, el error de la comparación ingenua está en usar a José, Gillian y Heidi como si mostraran lo que les habría pasado a los otros tres sin hospital. Para que eso funcionara, ambos grupos tendrían que haber sido parecidos desde antes ---supuesto que trabajaremos más adelante---.
 
-Buena parte de la econometría aplicada consiste, en el fondo, en encontrar formas de neutralizar ese sesgo.
+Lo más importante de todo este ejemplo ficticio es que, tanto en la econometría teórica como en la práctica investigativa real, buena parte de la econometría aplicada consiste, en el fondo, en encontrar formas de neutralizar ese sesgo. Y, con ello, capturar el efecto causal "limpio" del sesgo de selección. 
 
 ## Una simulación
 
@@ -266,9 +270,9 @@ tibble(
   tabla_curso()
 ```
 
-Con autoselección, la diferencia observada es negativa aunque el efecto verdadero es positivo: el sesgo de selección domina. Con asignación aleatoria, el sesgo es prácticamente cero y la diferencia de medias recupera el efecto de 0,3.
+Con autoselección, la diferencia observada es negativa aunque el efecto verdadero es positivo. De tal modo, el sesgo de selección domina por sobre el efecto puro. Ahora bien, si vemos cómo funciona con asignación aleatoria, el sesgo es prácticamente cero y la diferencia de medias recupera el efecto de 0,3.
 
-Es la misma historia de Ana, Bruno y Carla, ahora con diez mil personas. En la primera columna el hospital ayuda a todos en 0,3, pero quienes llegan a él estaban tanto peor que el resto que la comparación simple sugiere que hace daño. En la segunda, es una moneda la que decide quién se hospitaliza. Como la moneda no sabe quién está enfermo, ambos grupos parten prácticamente iguales, y la diferencia que aparece después se debe al hospital. La @sec-experimentos lo explica con más detalle.
+Es la misma historia de Rosa, Carlitos y Vladimir, ahora con diez mil personas. En la primera columna el hospital ayuda a todos en 0,3, pero quienes llegan a él estaban tanto peor que el resto que la comparación simple sugiere que hace daño. En la segunda, es una moneda la que decide quién se hospitaliza. Como la moneda no sabe quién está enfermo, ambos grupos parten prácticamente iguales, y la diferencia que aparece después se debe al hospital. La @sec-experimentos lo explica con más detalle.
 
 # Validez del análisis empírico
 
@@ -276,7 +280,7 @@ Es la misma historia de Ana, Bruno y Carla, ahora con diez mil personas. En la p
 
 Para evaluar un estudio empírico, sea un paper, un informe o una regresión propia, se usan dos criterios. Un estudio tiene **validez interna** si sus inferencias sobre efectos causales son correctas para la población y el contexto estudiados. Tiene **validez externa** si esas inferencias pueden extenderse a otras poblaciones y contextos.
 
-La distinción descansa en la diferencia entre la población estudiada, los individuos que componen la muestra, y la población de interés, aquella a la que se quiere aplicar el resultado. Las amenazas a la validez externa surgen cuando ambas difieren. Puede tratarse de diferencias de población, como probar una vacuna en ratones para usarla en humanos o evaluar una reducción del tamaño de los cursos en primaria para aplicarla en secundaria. También puede tratarse de diferencias de escenario: el comportamiento en un juego de Monopoly no es el de la vida real, ni las hortalizas crecen igual en invernadero que a campo abierto. Mientras más se parezcan la población y el contexto estudiados a los de interés, más sólido es el argumento de validez externa. Cuando eso no basta, se puede diseñar el estudio pensando en la generalización o comparar resultados de estudios en poblaciones distintas mediante un meta-análisis.
+La distinción descansa en la diferencia entre la población estudiada, los individuos que componen la muestra, y la población de interés, aquella a la que se quiere aplicar el resultado. Las amenazas a la validez externa surgen cuando ambas difieren. Puede tratarse de diferencias de población, como probar una vacuna en ratones para usarla en humanos o evaluar una reducción del tamaño de los cursos en primaria para apliVladimir en secundaria. También puede tratarse de diferencias de escenario: el comportamiento en un juego de Monopoly no es el de la vida real, ni las hortalizas crecen igual en invernadero que a campo abierto. Mientras más se parezcan la población y el contexto estudiados a los de interés, más sólido es el argumento de validez externa. Cuando eso no basta, se puede diseñar el estudio pensando en la generalización o comparar resultados de estudios en poblaciones distintas mediante un meta-análisis.
 
 Un análisis de regresión tiene validez interna cuando el modelo está bien especificado, los estimadores son insesgados y consistentes y los errores estándar producen intervalos con la cobertura deseada. Las amenazas clásicas son cinco: errores de especificación, omisión de variables relevantes, causalidad inversa o simultaneidad, datos faltantes y selección muestral, y error de medición. Casi todas se pueden expresar con un mismo concepto.
 
@@ -288,7 +292,7 @@ $$
 \ln y_i = \beta_0 + \beta_1 S_i + \gamma' X_i + u_i ,
 $$
 
-donde $y_i$ es el ingreso laboral, $S_i$ los años de escolaridad y $X_i$ un vector de controles. El parámetro de interés, $\beta_1$, se interpreta como el retorno a la educación. Estimarlo por MCO enfrenta tres problemas. El primero es la habilidad omitida: las personas más hábiles suelen estudiar más y ganar más, y la habilidad es multidimensional y rara vez se observa. El segundo es la selección: el ingreso solo se observa para quienes trabajan, y quienes estudian más probablemente son quienes esperan un retorno mayor. El tercero es el error de medición: los años de escolaridad son difíciles de reconstruir para trayectorias irregulares y son una medida imperfecta de una educación de calidad muy variable.
+donde $y_i$ es el ingreso laboral, $S_i$ los años de escolaridad y $X_i$ un vector de controles. El parámetro de interés, $\beta_1$, se interpreta como el retorno a la educación. Estimarlo por MCO enfrenta tres problemas. El primero es la habilidad omitida: las personas más hábiles suelen estudiar más y gRosar más, y la habilidad es multidimensional y rara vez se observa. El segundo es la selección: el ingreso solo se observa para quienes trabajan, y quienes estudian más probablemente son quienes esperan un retorno mayor. El tercero es el error de medición: los años de escolaridad son difíciles de reconstruir para trayectorias irregulares y son una medida imperfecta de una educación de calidad muy variable.
 
 El caso de la habilidad omitida tiene una expresión exacta. Si la regresión "larga" que incluye la habilidad $A_i$ es $\ln y_i = \alpha + \rho S_i + \gamma A_i + \varepsilon_i$ y se estima la "corta" sin ella, el coeficiente de la regresión corta es [@angrist2009, sec. 3.2.2]
 
@@ -328,7 +332,7 @@ $$
 
 Bajo aleatorización, la diferencia de medias identifica el ATT y, como los tratados son una muestra al azar de la población, el ATT coincide con el ATE. Su estimador es simplemente $\bar{Y}_1 - \bar{Y}_0$. En palabras de Angrist y Pischke, el efecto de una hospitalización asignada al azar en los hospitalizados es el mismo que el efecto de la hospitalización en un paciente elegido al azar. Lo esencial, sin embargo, es que el sesgo de selección desaparece.
 
-La independencia se cumple en expectativa, no en cada muestra. Con un individuo por grupo, es casi seguro que ambos difieran en muchas cosas además del tratamiento. Con cientos por grupo, la ley de los grandes números hace que los promedios de cualquier característica, observada o no, se acerquen a su valor poblacional y, por tanto, se parezcan entre grupos. Por eso los experimentos necesitan muestras de tamaño razonable, y por eso el primer paso al analizarlos es verificar que la aleatorización produjo grupos comparables.
+La independencia se cumple en expectativa, no en cada muestra. Con un individuo por grupo, es casi seguro que ambos difieran en muchas cosas además del tratamiento. Con cientos por grupo, la ley de los grandes números hace que los promedios de cualquier característica, observada o no, se acerquen a su valor poblacional y, por tanto, se parezcan entre grupos. Por eso los experimentos necesitan muestras de tamaño razonable, y por eso el primer paso al Rosalizarlos es verificar que la aleatorización produjo grupos comparables.
 
 ## Balance: el proyecto STAR
 
@@ -364,7 +368,7 @@ Las tres primeras filas muestran diferencias pequeñas y no significativas en in
 
 Un experimento bien implementado elimina la correlación sistemática entre el tratamiento y las características observadas y no observadas de los participantes. Excluye la causalidad inversa porque es el investigador quien asigna el tratamiento. Permite variar parámetros de una política uno a la vez, como hicieron los experimentos de impuesto negativo al ingreso o el experimento de seguros de salud de RAND, y probar intervenciones que todavía no existen. Sus resultados, además, se comunican con facilidad: una diferencia de promedios no requiere un modelo estructural para ser entendida.
 
-La evidencia comparativa muestra que esto importa. En la terapia de reemplazo hormonal, los estudios observacionales sugerían beneficios para la salud de las mujeres; un ensayo aleatorizado posterior encontró pocos beneficios y efectos secundarios graves. En los programas de capacitación laboral, las comparaciones no experimentales suelen mostrar que los participantes ganan menos que los no participantes, porque esos programas atienden a personas con bajo potencial de ingreso. Las evaluaciones aleatorizadas, en cambio, encuentran efectos mayoritariamente positivos [@lalonde1986; @angrist2009, cap. 2].
+La evidencia comparativa muestra que esto importa. En la terapia de reemplazo hormonal, los estudios observacionales sugerían beneficios para la salud de las mujeres; un ensayo aleatorizado posterior encontró pocos beneficios y efectos secundarios graves. En los programas de capacitación laboral, las comparaciones no experimentales suelen mostrar que los participantes gRosan menos que los no participantes, porque esos programas atienden a personas con bajo potencial de ingreso. Las evaluaciones aleatorizadas, en cambio, encuentran efectos mayoritariamente positivos [@lalonde1986; @angrist2009, cap. 2].
 
 Los experimentos también tienen límites. Son caros en tiempo, dinero y capital político, y esos costos limitan el tamaño muestral y con él la capacidad de detectar efectos pequeños. Hay preguntas que no pueden responderse experimentalmente por razones éticas, como el efecto de la contaminación sobre la salud infantil. Suelen durar poco y capturan efectos de equilibrio parcial. A esto se suman los problemas que aparecen al implementarlos, que se tratan en la @sec-problemas.
 
@@ -399,7 +403,7 @@ La deserción (*attrition*) ocurre cuando no se logra medir el resultado de part
 
 La notación $Y_{1i}, Y_{0i}$ supone implícitamente que el resultado de $i$ depende solo de su propio tratamiento. Este es el supuesto de **no interferencia entre unidades** (*Stable Unit Treatment Value Assumption*, SUTVA). Se viola cuando hay contagio (*spillovers*). El contagio puede ser negativo, como en un programa de capacitación que ayuda a los tratados a quedarse con un número fijo de vacantes a costa de los controles. Puede ser positivo, como en una vacuna o un tratamiento antiparasitario que reduce la transmisión también entre los no tratados. O puede operar a través de efectos de equilibrio general sobre precios, salarios o empleo locales.
 
-Las soluciones pasan por redefinir la unidad de aleatorización, por ejemplo asignando escuelas o comunidades completas en vez de individuos, o por modelar directamente las interacciones cuando su estructura es conocida. @miguel2004 son el ejemplo clásico: al aleatorizar por escuela, pudieron medir efectos de la desparasitación sobre alumnos no tratados en escuelas tratadas y cercanas. Una lección general es que la aleatorización por sí sola no garantiza la identificación. Para que SUTVA se cumpla hay que entender cómo interactúan las unidades.
+Las soluciones pasan por redefinir la unidad de aleatorización, por ejemplo asignando escuelas o comunidades completas en vez de individuos, o por modelar directamente las interacciones cuando su estructura es conocida. @miguel2004 son el ejemplo clásico: al aleatorizar por escuela, pudieron medir efectos de la desparasitación sobre alumnos no tratados en escuelas tratadas y cercRosas. Una lección general es que la aleatorización por sí sola no garantiza la identificación. Para que SUTVA se cumpla hay que entender cómo interactúan las unidades.
 
 ## Otras amenazas
 
@@ -491,7 +495,7 @@ modelsummary(
 )
 ```
 
-Las dos primeras columnas estiman el efecto total de la capacitación, que incluye el canal del empleo, y difieren solo en precisión: el control previo $x$ reduce el error estándar sin mover el coeficiente. La tercera columna no estima ni el efecto total ni el directo de 0,3. Al condicionar en el empleo, compara a capacitados y no capacitados con distinta habilidad promedio, y el coeficiente queda sesgado hacia abajo.
+Las dos primeras columnas estiman el efecto total de la capacitación, que incluye el cRosal del empleo, y difieren solo en precisión: el control previo $x$ reduce el error estándar sin mover el coeficiente. La tercera columna no estima ni el efecto total ni el directo de 0,3. Al condicionar en el empleo, compara a capacitados y no capacitados con distinta habilidad promedio, y el coeficiente queda sesgado hacia abajo.
 
 ## Aleatorización estratificada y por conglomerados
 
@@ -602,7 +606,7 @@ expand_grid(J = c(20, 40, 80, 160), n = 1:100) |>
   labs(x = "Individuos por conglomerado (n)", y = "MDE (desv. estándar)")
 ```
 
-Las curvas se aplanan rápido. Pasar de 20 a 100 individuos por conglomerado mejora poco la precisión, mientras que duplicar el número de conglomerados reduce el MDE en un factor de aproximadamente $1/\sqrt{2}$, cualquiera sea $n$. Como resumen @duflo2007, un individuo más en un conglomerado que ya está en la muestra aporta menos información que el primer individuo de un conglomerado nuevo. @athey2017 [sec. 7.1] desarrollan estos cálculos con más detalle.
+Las curvas se aplRosan rápido. Pasar de 20 a 100 individuos por conglomerado mejora poco la precisión, mientras que duplicar el número de conglomerados reduce el MDE en un factor de aproximadamente $1/\sqrt{2}$, cualquiera sea $n$. Como resumen @duflo2007, un individuo más en un conglomerado que ya está en la muestra aporta menos información que el primer individuo de un conglomerado nuevo. @athey2017 [sec. 7.1] desarrollan estos cálculos con más detalle.
 
 # Aplicación en R: educación sexual en Colombia {#sec-aplicacion}
 
@@ -805,7 +809,7 @@ En Stata, la pauta del curso estima estas regresiones con `reg y t_c, vce(cluste
 
 La sesión parte de una dificultad que no tiene solución directa: nunca observamos el mismo individuo con y sin tratamiento. La comparación de promedios entre tratados y no tratados mezcla el efecto causal con el sesgo de selección, y ese término puede ser lo bastante grande para invertir el signo de la conclusión, como en el ejemplo del hospital. La asignación aleatoria resuelve el problema porque hace al tratamiento independiente de los resultados potenciales; bajo ella, una diferencia de medias identifica el efecto promedio y una regresión simple lo estima sin sesgo.
 
-Llevar ese ideal a terreno introduce sus propios problemas. El incumplimiento obliga a distinguir entre el efecto de ser asignado y el de ser tratado; la deserción puede deshacer lo que la aleatorización logró; el contagio entre unidades viola el supuesto de que cada resultado depende solo del propio tratamiento. La regresión ayuda a ganar precisión y a respetar el diseño, por ejemplo con efectos fijos de estrato, pero un control mal elegido reintroduce el sesgo que el experimento había eliminado. La inferencia, finalmente, debe seguir al diseño: errores agrupados al nivel en que se aleatorizó, tests exactos cuando la muestra es pequeña y cálculos de potencia que tomen en serio que el número de conglomerados importa más que su tamaño.
+Llevar ese ideal a terreno introduce sus propios problemas. El incumplimiento obliga a distinguir entre el efecto de ser asignado y el de ser tratado; la deserción puede deshacer lo que la aleatorización logró; el contagio entre unidades viola el supuesto de que cada resultado depende solo del propio tratamiento. La regresión ayuda a gRosar precisión y a respetar el diseño, por ejemplo con efectos fijos de estrato, pero un control mal elegido reintroduce el sesgo que el experimento había eliminado. La inferencia, finalmente, debe seguir al diseño: errores agrupados al nivel en que se aleatorizó, tests exactos cuando la muestra es pequeña y cálculos de potencia que tomen en serio que el número de conglomerados importa más que su tamaño.
 
 Las sesiones siguientes usan el experimento como vara de medida. Variables instrumentales, regresión discontinua y diferencias en diferencias son formas de encontrar, en datos observacionales, una variación que se parezca a la que habría producido un sorteo.^[Angrist y Pischke dedican parte del capítulo 3 al supuesto de independencia condicional, que permite dar interpretación causal a una regresión con datos observacionales cuando el tratamiento es "como si" fuera aleatorio una vez que se controla por características observadas, y a los métodos basados en el *propensity score*. Ese material se trata en la sesión 5, sobre *matching*.]
 

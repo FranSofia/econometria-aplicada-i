@@ -32,7 +32,7 @@ lang: es
 format:
   html:
     theme: 
-      - cosmo 
+      - united
       - styles.scss 
     toc: true
     code-fold: show
