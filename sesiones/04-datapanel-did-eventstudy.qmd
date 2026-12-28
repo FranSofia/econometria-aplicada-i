@@ -24,6 +24,11 @@ setFixest_notes(FALSE)
 theme_set(theme_minimal(base_size = 12))
 col_uch <- "#69000C"
 
+# Formato chileno: coma decimal y punto de miles
+coma <- function(x, d) formatC(x, digits = d, format = "f", decimal.mark = ",", big.mark = ".")
+eje  <- function(x) format(x, decimal.mark = ",", big.mark = ".", scientific = FALSE, trim = TRUE)
+gof_n <- list(list(raw = "nobs", clean = "Observaciones", fmt = \(x) coma(x, 0)))
+
 tabla_curso <- function(tbl) {
   tbl |>
     tab_options(
@@ -57,6 +62,7 @@ grafico_eventos <- function(datos, corte, x, y) {
     geom_linerange(aes(ymin = inf, ymax = sup), color = col_uch, na.rm = TRUE) +
     geom_point(color = col_uch, size = 2.4) +
     scale_x_continuous(breaks = datos$k) +
+    scale_y_continuous(labels = eje) +
     labs(x = x, y = y)
 }
 ```
@@ -122,10 +128,11 @@ modelos_panel <- list(
 modelsummary(
   modelos_panel,
   coef_map = c(union = "Sindicato", married = "Casado"),
-  gof_map = "nobs",
-  stars = TRUE,
+  gof_map = gof_n,
+  estimate = "{estimate}{stars}",
+  fmt = \(x) coma(x, 3),
   title = "Sindicalización y logaritmo del salario",
-  notes = "Todas las columnas incluyen efectos fijos de año. Errores agrupados por persona."
+  notes = "Todas las columnas incluyen efectos fijos de año. Errores agrupados por persona. Significancia: + p < 0,1; * p < 0,05; ** p < 0,01; *** p < 0,001."
 )
 ```
 
@@ -160,7 +167,7 @@ tibble(
   `Nueva Jersey` = c("20,44", "(0,51)", "21,03", "(0,52)", "0,59", "(0,54)"),
   Diferencia = c("−2,89", "(1,44)", "−0,14", "(1,07)", "2,76", "(1,36)")
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   tab_header(title = md("**Empleo promedio por restaurante, en jornadas completas equivalentes**")) |>
   tab_source_note("Errores estándar entre paréntesis. Fuente: Angrist y Pischke (2009, tabla 5.2.1), adaptada de Card y Krueger (1994, tabla 3).") |>
   tabla_curso()
@@ -331,7 +338,7 @@ tibble(
           "TWFE solo con unidades que se tratan", "Sun y Abraham (2021)"),
   Valor = c(mean(sim$efecto[sim$d == 1]), twfe(sim), twfe(solo_tratadas), sa$coeftable[1, 1])
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = Valor, decimals = 2) |>
   tabla_curso()
 ```
@@ -346,7 +353,7 @@ bacon(y ~ d, data = as.data.frame(sim), id_var = "id", time_var = "t", quietly =
     Estimación = estimate,
     Peso = weight
   ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = c(Estimación, Peso), decimals = 2) |>
   tabla_curso()
 ```
@@ -393,13 +400,13 @@ bacon(l_homicide ~ ley, data = as.data.frame(castle), id_var = "state",
     "Earlier vs Later Treated"   = "Tempranos contra aún no tratados",
     "Later vs Earlier Treated"   = "Tardíos contra ya tratados",
     "Treated vs Untreated"       = "Tratados contra nunca tratados")) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   cols_label(type = "Comparación") |>
   fmt_number(columns = c(Estimación, Peso), decimals = 3) |>
   tab_header(title = md("**Efecto en el logaritmo de la tasa de homicidios**")) |>
   tab_source_note(sprintf(
-    "TWFE: %.3f (%.3f). Sun y Abraham: %.3f (%.3f). Errores agrupados por estado.",
-    coef(m_twfe)[["ley"]], se(m_twfe)[["ley"]], att[1, 1], att[1, 2])) |>
+    "TWFE: %s (%s). Sun y Abraham: %s (%s). Errores agrupados por estado.",
+    coma(coef(m_twfe)[["ley"]], 3), coma(se(m_twfe)[["ley"]], 3), coma(att[1, 1], 3), coma(att[1, 2], 3))) |>
   tabla_curso()
 ```
 
@@ -423,7 +430,7 @@ policia |>
   summarise(robos = mean(robos), .groups = "drop") |>
   pivot_wider(names_from = post, values_from = robos) |>
   mutate(Cambio = `1` - `0`) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   cols_label(`0` = "Abril a junio", `1` = "Agosto a diciembre") |>
   fmt_number(columns = -Cuadra, decimals = 3) |>
   tab_header(title = md("**Robos de autos por cuadra al mes**")) |>
@@ -451,11 +458,11 @@ modelsummary(
     "distancia_g::1:post"  = "A una cuadra × después",
     "distancia_g::2:post"  = "A dos cuadras × después"
   ),
-  gof_map = "nobs",
-  stars = TRUE,
-  fmt = 3,
+  gof_map = gof_n,
+  estimate = "{estimate}{stars}",
+  fmt = \(x) coma(x, 3),
   title = "Protección policial y robo de autos",
-  notes = "Errores agrupados por cuadra. En la tercera columna la comparación son las cuadras a tres o más de una institución."
+  notes = "Errores agrupados por cuadra. En la tercera columna la comparación son las cuadras a tres o más de una institución. Significancia: + p < 0,1; * p < 0,05; ** p < 0,01; *** p < 0,001."
 )
 ```
 
@@ -477,7 +484,7 @@ grafico_eventos(coef_eventos(m_eventos, base = 6), corte = 7,
                 x = "Mes de 1994", y = "Diferencia en robos mensuales")
 ```
 
-Abril y mayo no se distinguen de junio, y no se rechaza que ambos coeficientes sean cero en conjunto (valor p de `r sprintf("%.2f", wald(m_eventos, "mes::[45]", print = FALSE)$p)`). Desde agosto la diferencia es negativa todos los meses y se mantiene estable. Aplicando la regla de Miller, dos coeficientes previos son pocos para descartar tendencias distintas, y lo que más convence de este diseño es el origen de la variación, no la prueba estadística.
+Abril y mayo no se distinguen de junio, y no se rechaza que ambos coeficientes sean cero en conjunto (valor p de `r coma(wald(m_eventos, "mes::[45]", print = FALSE)$p, 2)`). Desde agosto la diferencia es negativa todos los meses y se mantiene estable. Aplicando la regla de Miller, dos coeficientes previos son pocos para descartar tendencias distintas, y lo que más convence de este diseño es el origen de la variación, no la prueba estadística.
 
 # Aplicación 2: sindicatos y ventas en Chile {#sec-ele}
 
@@ -519,11 +526,11 @@ panel_ele |>
   filter(k > -1000) |>
   count(k, name = "Empresas") |>
   pivot_wider(names_from = k, values_from = Empresas) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   tab_header(title = md("**Empresas que forman sindicato, por olas desde su aparición**")) |>
   tab_source_note(sprintf("Empresas que forman sindicato: %d. Empresas que nunca lo tienen: %s.",
     n_distinct(panel_ele$id[panel_ele$k > -1000]),
-    format(n_distinct(panel_ele$id[panel_ele$k == -1000]), big.mark = ".", decimal.mark = ","))) |>
+    coma(n_distinct(panel_ele$id[panel_ele$k == -1000]), 0))) |>
   tabla_curso()
 ```
 
@@ -539,10 +546,11 @@ modelos_ele <- list(
 modelsummary(
   modelos_ele,
   coef_map = c(sindicato = "Sindicato", adopta = "Sindicato"),
-  gof_map = "nobs",
-  stars = TRUE,
+  gof_map = gof_n,
+  estimate = "{estimate}{stars}",
+  fmt = \(x) coma(x, 3),
   title = "Sindicatos y logaritmo de las ventas",
-  notes = "MCO usa todas las empresas, con errores robustos. TWFE incluye efectos fijos de empresa y ola, con errores agrupados por empresa."
+  notes = "MCO usa todas las empresas, con errores robustos. TWFE incluye efectos fijos de empresa y ola, con errores agrupados por empresa. Significancia: + p < 0,1; * p < 0,05; ** p < 0,01; *** p < 0,001."
 )
 ```
 
@@ -557,9 +565,9 @@ grafico_eventos(coef_eventos(m_ele), corte = -0.5,
                 x = "Olas desde la aparición del sindicato", y = "Diferencia en log de ventas")
 ```
 
-Las empresas que terminan formando un sindicato venían creciendo más que el resto **antes** de formarlo. Dos olas antes su posición respecto de las demás empresas era 16 % más baja que en la ola previa al sindicato, y tres olas antes la brecha era aún mayor. La prueba conjunta rechaza con claridad que esos coeficientes sean cero (valor p de `r sprintf("%.4f", wald(m_ele, "k::-[23]", print = FALSE)$p)`). Después de la aparición del sindicato no hay un cambio distinguible de cero.
+Las empresas que terminan formando un sindicato venían creciendo más que el resto **antes** de formarlo. Dos olas antes su posición respecto de las demás empresas era 16 % más baja que en la ola previa al sindicato, y tres olas antes la brecha era aún mayor. La prueba conjunta rechaza con claridad que esos coeficientes sean cero (valor p de `r coma(wald(m_ele, "k::-[23]", print = FALSE)$p, 4)`). Después de la aparición del sindicato no hay un cambio distinguible de cero.
 
-El coeficiente positivo de TWFE sale de comparar el promedio posterior con un promedio previo que es bajo porque incluye los años en que la empresa era más chica. Es crecimiento anterior al sindicato, no un efecto suyo. Tiene sentido, porque la ley chilena exige un número mínimo de trabajadores para formar un sindicato (artículo 227 del Código del Trabajo), y una empresa que crece lo alcanza con más facilidad. El estimador de Sun y Abraham da `r sprintf("%.2f", summary(feols(ln_ventas ~ sunab(cohorte, ola) | id + ola, data = panel_ele, cluster = ~id), agg = "att")$coeftable[1, 1])`, no significativo. Tampoco sería correcto leerlo como prueba de que los sindicatos no afectan las ventas. Lo que muestran estos datos es que las empresas sin sindicato no son un buen contrafactual, y sin eso DiD no responde la pregunta.
+El coeficiente positivo de TWFE sale de comparar el promedio posterior con un promedio previo que es bajo porque incluye los años en que la empresa era más chica. Es crecimiento anterior al sindicato, no un efecto suyo. Tiene sentido, porque la ley chilena exige un número mínimo de trabajadores para formar un sindicato (artículo 227 del Código del Trabajo), y una empresa que crece lo alcanza con más facilidad. El estimador de Sun y Abraham da `r coma(summary(feols(ln_ventas ~ sunab(cohorte, ola) | id + ola, data = panel_ele, cluster = ~id), agg = "att")$coeftable[1, 1], 2)`, no significativo. Tampoco sería correcto leerlo como prueba de que los sindicatos no afectan las ventas. Lo que muestran estos datos es que las empresas sin sindicato no son un buen contrafactual, y sin eso DiD no responde la pregunta.
 
 ## Dos trampas de este ejercicio
 
@@ -576,8 +584,8 @@ tibble(
   `Observaciones usadas` = c(nobs(m_na), nobs(m_ele)),
   `Coeficientes estimados` = c(length(coef(m_na)), length(coef(m_ele)))
 ) |>
-  gt() |>
-  fmt_integer(columns = 2, sep_mark = ".") |>
+  gt(locale = "es-CL") |>
+  fmt_integer(columns = 2) |>
   tabla_curso()
 ```
 

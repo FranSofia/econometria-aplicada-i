@@ -30,6 +30,11 @@ setFixest_notes(FALSE)
 theme_set(theme_minimal(base_size = 12))
 col_uch <- "#69000C"
 
+# Formato chileno: coma decimal y punto de miles
+coma <- function(x, d) formatC(x, digits = d, format = "f", decimal.mark = ",", big.mark = ".")
+eje  <- function(x) format(x, decimal.mark = ",", big.mark = ".", scientific = FALSE, trim = TRUE)
+gof_n <- list(list(raw = "nobs", clean = "Observaciones", fmt = \(x) coma(x, 0)))
+
 tabla_curso <- function(tbl) {
   tbl |>
     tab_options(
@@ -112,11 +117,12 @@ celdas <- titanic |>
 
 celdas |>
   select(Sexo, Edad, n_si, n_no, sobrevive_si, sobrevive_no, diferencia) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   cols_label(n_si = "Primera", n_no = "Resto", sobrevive_si = "Primera",
              sobrevive_no = "Resto", diferencia = "Diferencia") |>
   tab_spanner("Personas", c(n_si, n_no)) |>
   tab_spanner("Proporción que sobrevive", c(sobrevive_si, sobrevive_no)) |>
+  fmt_integer(columns = c(n_si, n_no)) |>
   fmt_number(columns = c(sobrevive_si, sobrevive_no, diferencia), decimals = 3) |>
   tab_header(title = md("**Supervivencia en el Titanic por sexo y edad**")) |>
   tabla_curso()
@@ -135,7 +141,7 @@ with(celdas, tibble(
   Valor = c(simple, weighted.mean(diferencia, n_si), weighted.mean(diferencia, n_no),
             weighted.mean(diferencia, n_si + n_no))
 )) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = Valor, decimals = 3) |>
   tabla_curso()
 ```
@@ -247,7 +253,7 @@ tibble(
   mco = coef(lineal)[names(filas)],
   em_l = em_logit[names(filas)], em_p = em_probit[names(filas)]
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   tab_spanner("Coeficientes", c(coef_logit, coef_probit)) |>
   tab_spanner("Efectos en la probabilidad", c(mco, em_l, em_p)) |>
   cols_label(coef_logit = "Logit", coef_probit = "Probit", mco = "Lineal",
@@ -315,7 +321,7 @@ tibble(
   Efecto = colMeans(simulaciones)[c("ipw_1", "ipw_2")],
   Desviación = apply(simulaciones, 2, sd)[c("ipw_1", "ipw_2")]
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   cols_label(Acierto = "Correctamente clasificados", Efecto = "ATT estimado (promedio)",
              Desviación = "Desviación estándar") |>
   fmt_percent(columns = Acierto, decimals = 0) |>
@@ -357,7 +363,7 @@ tibble(
   Matching = c("−197", "(71)", "840", "(63)"),
   Regresión = c("−89", "(63)", "1.074", "(51)")
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   tab_header(title = md("**Efecto del servicio militar voluntario en los ingresos de 1988 a 1991 (dólares)**")) |>
   tab_source_note("Errores estándar entre paréntesis. Fuente: Angrist y Pischke (2009, tabla 3.3.1), adaptada de Angrist (1998).") |>
   tabla_curso()
@@ -395,7 +401,7 @@ tibble(
   `Control experimental` = medias(filter(nsw, treat == 0)),
   CPS = medias(cps)
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = -Variable, rows = 1:6, decimals = 2) |>
   fmt_number(columns = -Variable, rows = 7:8, decimals = 0) |>
   tab_header(title = md("**Características antes del programa (promedios)**")) |>
@@ -416,11 +422,11 @@ modelos_nsw <- list(
 modelsummary(
   modelos_nsw,
   coef_map = c(treat = "Programa"),
-  gof_map = "nobs",
-  fmt = 0,
-  stars = TRUE,
+  gof_map = gof_n,
+  fmt = \(x) coma(x, 0),
+  estimate = "{estimate}{stars}",
   title = "Efecto del programa en los ingresos de 1978 (dólares)",
-  notes = "Errores robustos. La segunda y la tercera columna comparan a los tratados con la CPS."
+  notes = "Errores robustos. La segunda y la tercera columna comparan a los tratados con la CPS. Significancia: + p < 0,1; * p < 0,05; ** p < 0,01; *** p < 0,001."
 )
 ```
 
@@ -442,6 +448,8 @@ obs$p <- fitted(glm(f_pscore, data = obs, family = binomial))
 ggplot(obs, aes(p)) +
   geom_histogram(bins = 40, boundary = 0, fill = col_uch, color = "white", linewidth = 0.2) +
   facet_wrap(~ if_else(treat == 1, "Tratados (NSW)", "Controles (CPS)"), scales = "free_y") +
+  scale_x_continuous(labels = eje) +
+  scale_y_continuous(labels = eje) +
   labs(x = "Probabilidad estimada de participar", y = "Personas")
 ```
 
@@ -470,6 +478,7 @@ ggplot(balance, aes(dif, fct_rev(fct_inorder(Variable)), color = Muestra, shape 
   geom_vline(xintercept = c(-0.1, 0.1), linetype = "dashed", color = "grey70") +
   geom_point(size = 3) +
   scale_color_manual(values = c("Ponderado" = col_uch, "Sin ponderar" = "grey55")) +
+  scale_x_continuous(labels = eje) +
   labs(x = "Diferencia estandarizada", y = NULL, color = NULL, shape = NULL) +
   theme(legend.position = "bottom")
 ```
@@ -534,7 +543,7 @@ tibble(
   ATT = estimaciones[, 1],
   `Error estándar` = estimaciones[, 2]
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = -Método, decimals = 0) |>
   tab_style(cell_text(weight = "bold"), cells_body(rows = 1)) |>
   tab_header(title = md("**Efecto en los ingresos de 1978 de los participantes (dólares)**")) |>
@@ -557,7 +566,7 @@ with(obs, tibble(
   Parámetro = c("Efecto en los participantes (ATT)", "Efecto promedio en la población (ATE)"),
   Estimación = c(hajek(re78, treat, 1, p / (1 - p)), hajek(re78, treat, 1 / p, 1 / (1 - p)))
 )) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = Estimación, decimals = 0) |>
   tabla_curso()
 ```
@@ -591,7 +600,7 @@ tibble(
   `"Efecto" en 1975` = c(placebo(obs), placebo_exp[[1]]),
   `Error estándar` = c(sd(boot_placebo), placebo_exp[[2]])
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   fmt_number(columns = -Comparación, decimals = 0) |>
   tabla_curso()
 ```
@@ -618,7 +627,7 @@ tibble(
   Matemáticas = c("0,116", "(0,031)", "0,083", "(0,031)", "0,087", "(0,030)",
                   "0,069", "(0,036)", "0,134", "(0,085)")
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   tab_header(title = md("**Haber sido amamantado y puntajes a los 5 y 6 años (desviaciones estándar)**")) |>
   tab_source_note("Errores estándar entre paréntesis. Muestra NLSY79-C. Todas las filas controlan por características previas de la madre y del niño. Fuente: Rothstein (2013, tablas 3 y 4).") |>
   tabla_curso()
@@ -701,6 +710,7 @@ bind_rows(
                   position = position_dodge(width = 0.35), na.rm = TRUE) +
   geom_point(position = position_dodge(width = 0.35), size = 2.4) +
   scale_color_manual(values = c("Sin emparejar" = "grey55", "Emparejadas" = col_uch)) +
+  scale_y_continuous(labels = eje) +
   labs(x = "Olas desde la aparición del sindicato", y = "Diferencia en log de ventas", color = NULL) +
   theme(legend.position = "bottom")
 ```
@@ -738,7 +748,7 @@ tibble(
   Promedio = rowMeans(placebos)[c("simple", "parejas")],
   Desviación = apply(placebos, 1, sd)[c("simple", "parejas")]
 ) |>
-  gt() |>
+  gt(locale = "es-CL") |>
   cols_label(Promedio = "Efecto placebo promedio", Desviación = "Desviación estándar") |>
   fmt_number(columns = -Método, decimals = 2) |>
   tab_source_note("100 repeticiones con falsas tratadas entre empresas que nunca tuvieron sindicato. El efecto verdadero es cero.") |>
