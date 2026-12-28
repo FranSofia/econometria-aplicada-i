@@ -1,5 +1,772 @@
 ---
-title: "05-did"
-format: html
+title: "Sesión 5: Selección en observables y matching"
+subtitle: "Subclasificación, propensity score y ponderación"
+date: "2026-01-16"
+author: "Fran Sofía Núñez"
+lang: es
+bibliography: ../references.bib
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: show
+editor: visual
 ---
 
+```{r setup}
+#| include: false
+
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load(tidyverse, gt, fixest, modelsummary, MatchIt)
+
+# Estos paquetes se usan con `::`. No se cargan porque Matching carga MASS,
+# que reemplaza a dplyr::select()
+for (p in c("causaldata", "wooldridge", "Matching")) {
+  if (!requireNamespace(p, quietly = TRUE)) install.packages(p)
+}
+
+setFixest_notes(FALSE)
+theme_set(theme_minimal(base_size = 12))
+col_uch <- "#69000C"
+
+tabla_curso <- function(tbl) {
+  tbl |>
+    tab_options(
+      heading.background.color       = col_uch,
+      column_labels.background.color = col_uch,
+      table.border.top.color         = col_uch,
+      table.border.bottom.color      = col_uch,
+      source_notes.font.size         = px(12)
+    )
+}
+```
+
+# Introducción {-}
+
+Las sesiones anteriores buscaron situaciones en que algo externo decide quién recibe el tratamiento, como un sorteo, un instrumento o un puntaje de corte, o en que se puede observar a las mismas unidades antes y después. Muchas veces no hay nada de eso. Tenemos un corte transversal, un grupo que participó en un programa y otro que no, y una lista de características de cada persona. Esta sesión trata de qué se puede hacer en ese caso.
+
+La idea del *matching* es intuitiva. Para cada persona tratada se busca a otra parecida que no lo fue, y se usa su resultado para aproximar lo que habría pasado sin el tratamiento. La dificultad está en la palabra "parecida". Solo podemos comparar lo que observamos, y el método supone que con eso basta. Buena parte de la sesión consiste en entender cuándo ese supuesto es razonable, y qué señales avisan que no lo es.
+
+El programa del curso no asignó lecturas para esta clase. Además de las slides del profesor Puentes, estos apuntes se apoyan en el capítulo 5 de *Causal Inference: The Mixtape* [@cunningham2021], la sección 3.3 de *Mostly Harmless Econometrics* [@angrist2009], el capítulo 6 de @bernal2011, el capítulo 21 de @wooldridge2010 y el capítulo 25 de @cameron2005.
+
+# Selección en observables {#sec-observables}
+
+## Los dos supuestos
+
+Sean $Y_i(1)$ e $Y_i(0)$ los resultados potenciales, $D_i$ el indicador de tratamiento y $X_i$ un conjunto de características observadas. El primer supuesto es el de **independencia condicional** (CIA, por su sigla en inglés),
+
+$$
+\big(Y_i(0), Y_i(1)\big) \perp D_i \mid X_i.
+$$ {#eq-cia}
+
+Entre personas con las mismas características, quién recibió el tratamiento es tan bueno como aleatorio. El resultado observado sí puede depender de la participación, porque de otra forma el tratamiento no tendría efecto. Los que no dependen de ella, una vez que se condiciona en $X_i$, son los resultados potenciales.
+
+El segundo supuesto es el de **soporte común**,
+
+$$
+0 < P(D_i = 1 \mid X_i) < 1.
+$$ {#eq-soporte}
+
+Para cada valor de $X_i$ tiene que haber personas en ambas situaciones. Si todas las mujeres jóvenes con educación superior participaron, no hay con quién compararlas, y el efecto en ese grupo no se puede conocer con los datos.
+
+Con ambos supuestos, el efecto promedio en los tratados es
+
+$$
+\text{ATT} = E\Big\{ E[Y_i \mid X_i, D_i = 1] - E[Y_i \mid X_i, D_i = 0] \;\Big|\; D_i = 1 \Big\}.
+$$ {#eq-att}
+
+Se compara dentro de cada grupo de características y se promedian las diferencias con la distribución de $X_i$ entre los tratados. Si en cambio se promedia con la distribución de toda la población, se obtiene el efecto promedio (ATE).
+
+Para el ATT se necesita menos. Basta con que $Y_i(0)$ sea independiente de $D_i$ dado $X_i$, y con que $P(D_i = 1 \mid X_i) < 1$. No importa que haya controles sin ningún tratado parecido, porque no los usamos. En la @sec-nsw veremos que esta diferencia, que parece un tecnicismo, puede cambiar un resultado de positivo a muy negativo.
+
+## Qué variables incluir
+
+La ecuación (@eq-cia) no se puede verificar con los datos. Lo que se puede hacer es pensar en cómo se decidió la participación y preguntarse si $X_i$ contiene lo que influyó tanto en esa decisión como en el resultado.
+
+Hay dos tipos de variables que conviene dejar fuera. El primero son las que **pueden haber sido afectadas por el tratamiento**. Si se evalúa un programa de capacitación, no se debería controlar por la educación obtenida después, porque puede ser parte del efecto. Los mejores candidatos son características medidas antes, incluido el resultado en períodos previos. El segundo tipo son las variables que **predicen el tratamiento pero no influyen en el resultado por otra vía**, es decir, los instrumentos. Parece contraintuitivo, porque ayudan a explicar quién participa. Pero si queda algo sin observar, incluirlas aumenta el sesgo [@wooldridge2010, sec. 21.3]. Volveremos a esto en la @sec-variables con una simulación.
+
+# Subclasificación {#sec-subclasificacion}
+
+## Fumar pipa y morir más
+
+El ejemplo clásico es de @cochran1968. En varios países, la mortalidad de quienes fumaban pipa o cigarros era mayor que la de quienes fumaban cigarrillos. Tomado literalmente, el cigarrillo sería lo menos dañino. Pero los fumadores de pipa eran bastante más viejos, y la gente mayor muere más. Cochran dividió la muestra en tramos de edad, comparó las tasas dentro de cada tramo y las promedió con una misma distribución de edades. Con ese ajuste, la mortalidad más alta pasa a ser la de quienes fuman cigarrillos.
+
+Ese procedimiento es la **subclasificación**, y es la versión más directa de la ecuación (@eq-att).
+
+## El Titanic
+
+@cunningham2021 lo ilustra con el Titanic. ¿Viajar en primera clase aumentó la probabilidad de sobrevivir? La comparación simple no sirve, porque en primera había proporcionalmente más mujeres, y ellas y los niños tenían prioridad en los botes. Si el sexo y la edad fueran los únicos factores de confusión, bastaría comparar dentro de cada combinación de ambos.
+
+```{r titanic-celdas}
+titanic <- as.data.frame(Titanic) |>
+  group_by(primera = Class == "1st", Sexo = Sex, Edad = Age) |>
+  summarise(n = sum(Freq), sobrevive = sum(Freq[Survived == "Yes"]) / n, .groups = "drop")
+
+celdas <- titanic |>
+  mutate(primera = if_else(primera, "si", "no"),
+         Sexo = recode(Sexo, Male = "Hombre", Female = "Mujer"),
+         Edad = recode(Edad, Child = "Niñez", Adult = "Adultez")) |>
+  pivot_wider(names_from = primera, values_from = c(n, sobrevive)) |>
+  mutate(diferencia = sobrevive_si - sobrevive_no)
+
+celdas |>
+  select(Sexo, Edad, n_si, n_no, sobrevive_si, sobrevive_no, diferencia) |>
+  gt() |>
+  cols_label(n_si = "Primera", n_no = "Resto", sobrevive_si = "Primera",
+             sobrevive_no = "Resto", diferencia = "Diferencia") |>
+  tab_spanner("Personas", c(n_si, n_no)) |>
+  tab_spanner("Proporción que sobrevive", c(sobrevive_si, sobrevive_no)) |>
+  fmt_number(columns = c(sobrevive_si, sobrevive_no, diferencia), decimals = 3) |>
+  tab_header(title = md("**Supervivencia en el Titanic por sexo y edad**")) |>
+  tabla_curso()
+```
+
+Con las cuatro diferencias se construye cualquiera de los tres efectos promedio. Solo cambian los pesos.
+
+```{r titanic-efectos}
+simple <- with(titanic, weighted.mean(sobrevive[primera], n[primera]) -
+                         weighted.mean(sobrevive[!primera], n[!primera]))
+
+with(celdas, tibble(
+  Parámetro = c("Diferencia simple", "Efecto en quienes viajaban en primera (ATT)",
+                "Efecto en quienes no (ATU)", "Efecto promedio (ATE)"),
+  Pesos = c("—", "Distribución de primera clase", "Distribución del resto", "Distribución total"),
+  Valor = c(simple, weighted.mean(diferencia, n_si), weighted.mean(diferencia, n_no),
+            weighted.mean(diferencia, n_si + n_no))
+)) |>
+  gt() |>
+  fmt_number(columns = Valor, decimals = 3) |>
+  tabla_curso()
+```
+
+La diferencia de 35 puntos porcentuales baja a 24 para quienes viajaban en primera y a 20 en promedio. Sigue siendo grande.[^titanic]
+
+[^titanic]: El Mixtape reporta 16,1 puntos con los pesos de quienes no iban en primera. Con los cuatro grupos y esos mismos pesos el resultado es 18,9. La cifra de 16,1 se obtiene al sumar solo los dos grupos de adultos.
+
+El método funciona porque hay solo cuatro celdas y todas tienen personas en ambos grupos, aunque en una de ellas hay una sola niña de primera clase. Si agregáramos la edad exacta, el puerto de embarque y la nacionalidad, muchas celdas quedarían con pasajeros de un solo tipo. Es la **maldición de la dimensionalidad**. Con 10 características binarias hay 1.024 celdas, y con 20, más de un millón. El resto de la sesión trata de cómo comparar cuando no se puede exigir una coincidencia exacta.
+
+# Matching por covariables {#sec-covariables}
+
+## El estimador
+
+Si no hay un control idéntico, se busca el más cercano. Sea $\mathcal{J}_M(i)$ el conjunto de los $M$ controles más próximos a la persona tratada $i$. El estimador del ATT es
+
+$$
+\hat\tau_{ATT} = \frac{1}{N_1} \sum_{i:\, D_i = 1} \Big( Y_i - \frac{1}{M} \sum_{j \in \mathcal{J}_M(i)} Y_j \Big).
+$$ {#eq-matching}
+
+El segundo término reemplaza el resultado que no observamos. Otra forma de escribirlo, que aparece en @abadie2006, usa la suma de los pesos $K_M(j)$ que recibe cada control $j$ por las veces en que fue elegido,
+
+$$
+\hat\tau_{ATT} = \frac{1}{N_1} \sum_{i=1}^{N} \big( D_i - (1 - D_i) K_M(i) \big) Y_i.
+$$
+
+Vista así, la estimación es una diferencia entre el promedio de los tratados y un promedio ponderado de los controles. Todos los métodos de esta sesión tienen esa estructura y se diferencian en cómo asignan los pesos.
+
+Para decidir quién está más cerca hay que combinar variables medidas en unidades distintas. Diez años de edad no son comparables con diez dólares de ingreso. Lo habitual es dividir cada diferencia por la desviación estándar de la variable, o usar la **distancia de Mahalanobis**, que además considera la correlación entre ellas.
+
+## Sesgo, varianza e inferencia
+
+Quien aplica el método toma varias decisiones, y casi todas intercambian sesgo por varianza.
+
+Usar **un solo vecino** da la comparación más parecida posible, pero con poca información. Usar varios reduce la varianza y agrega controles menos parecidos. Permitir **reemplazo**, es decir, que un control sirva a más de un tratado, mejora la calidad de las parejas a costa de apoyarse en menos personas. También se puede fijar una **distancia máxima** (*caliper*) y descartar a los tratados sin nadie suficientemente cerca. En ese caso cambia la pregunta, porque el efecto ya no se refiere a todos los tratados.
+
+Cuando las variables son continuas, las parejas nunca son exactas y queda un sesgo que desaparece lentamente al crecer la muestra, sobre todo si se emparejan muchas variables a la vez. @abadie2011 proponen corregirlo con una regresión que ajusta por la diferencia de $X$ que quedó dentro de cada pareja.
+
+Para los errores estándar hay una advertencia práctica. El *bootstrap*, que suele ser la salida cuando una fórmula es complicada, **no es válido** para el matching con un número fijo de vecinos [@abadie2008]. Hay que usar la varianza analítica de @abadie2006, que está implementada en los paquetes habituales.
+
+# Propensity score {#sec-pscore}
+
+## Un número en lugar de muchos
+
+El **propensity score** es la probabilidad de recibir el tratamiento dadas las características,
+
+$$
+p(X_i) = P(D_i = 1 \mid X_i).
+$$
+
+@rosenbaum1983 demostraron que si la CIA se cumple condicionando en $X_i$, también se cumple condicionando solo en $p(X_i)$. La demostración es corta. Hay que mostrar que, una vez que conocemos $p(X_i)$, los resultados potenciales no ayudan a predecir el tratamiento. Omitiendo los subíndices y por la ley de expectativas iteradas,
+
+$$
+\begin{aligned}
+P\big(D = 1 \mid Y(0), Y(1), p(X)\big)
+&= E\Big\{ E\big[D \mid Y(0), Y(1), X\big] \,\Big|\, Y(0), Y(1), p(X) \Big\} \\
+&= E\Big\{ E\big[D \mid X\big] \,\Big|\, Y(0), Y(1), p(X) \Big\} \\
+&= E\Big\{ p(X) \,\Big|\, Y(0), Y(1), p(X) \Big\} = p(X),
+\end{aligned}
+$$
+
+donde el segundo paso usa la CIA. El resultado depende solo de $p(X)$.
+
+La consecuencia práctica es que se puede comparar a personas con la misma probabilidad de participar aunque sus características sean distintas. Imaginemos a dos personas con una probabilidad de 0,6, una que participó y otra que no. Si la CIA se cumple, la diferencia entre ellas es producto del azar.
+
+Hay que leer bien lo que dice el teorema. Resume las variables que observamos en un solo número, pero **no agrega información** sobre las que no observamos. Si la motivación influye en la participación y no está en los datos, el propensity score no lo resuelve.
+
+## Probit y logit
+
+En la práctica $p(X)$ no se conoce y hay que estimarlo. Como el tratamiento es binario, lo usual es un modelo de la forma
+
+$$
+P(D_i = 1 \mid X_i) = G(X_i'\beta),
+$$
+
+donde $G$ es una función de distribución acumulada, que garantiza valores entre 0 y 1. Con la función logística $G(z) = e^z / (1 + e^z)$ se tiene el modelo **logit**, y con la normal estándar $\Phi(z)$, el **probit**. Los parámetros se estiman por máxima verosimilitud, buscando el $\beta$ que hace más probable la muestra observada,
+
+$$
+\ell(\beta) = \sum_{i=1}^{N} \Big\{ D_i \ln G(X_i'\beta) + (1 - D_i) \ln\big[1 - G(X_i'\beta)\big] \Big\}.
+$$
+
+El coeficiente no es el efecto de la variable sobre la probabilidad. Ese efecto es la derivada,
+
+$$
+\frac{\partial P(D_i = 1 \mid X_i)}{\partial x_{ik}} = g(X_i'\beta)\, \beta_k, \qquad g(z) = G'(z),
+$$
+
+que tiene el mismo signo que $\beta_k$, porque $g$ es siempre positiva, pero cuyo tamaño cambia de una persona a otra. Lo más útil es reportar el promedio.
+
+Veámoslo con los datos de @mroz1987 sobre participación laboral de 753 mujeres casadas en Estados Unidos en 1975.
+
+```{r probit-logit}
+data("mroz", package = "wooldridge")
+f_participa <- inlf ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6
+
+lineal <- lm(f_participa, data = mroz)
+logit  <- glm(f_participa, data = mroz, family = binomial("logit"))
+probit <- glm(f_participa, data = mroz, family = binomial("probit"))
+
+# Efecto marginal promedio: promedio de g(x'b) por el coeficiente
+em_logit  <- mean(dlogis(predict(logit)))  * coef(logit)
+em_probit <- mean(dnorm(predict(probit))) * coef(probit)
+
+filas <- c(kidslt6 = "Hijos menores de 6 años", educ = "Años de educación", age = "Edad")
+
+tibble(
+  Variable = filas,
+  coef_logit = coef(logit)[names(filas)], coef_probit = coef(probit)[names(filas)],
+  mco = coef(lineal)[names(filas)],
+  em_l = em_logit[names(filas)], em_p = em_probit[names(filas)]
+) |>
+  gt() |>
+  tab_spanner("Coeficientes", c(coef_logit, coef_probit)) |>
+  tab_spanner("Efectos en la probabilidad", c(mco, em_l, em_p)) |>
+  cols_label(coef_logit = "Logit", coef_probit = "Probit", mco = "Lineal",
+             em_l = "Logit", em_p = "Probit") |>
+  fmt_number(columns = -Variable, decimals = 3) |>
+  tab_source_note("Incluye además otros ingresos del hogar, experiencia y su cuadrado, y número de hijos mayores. Los efectos del logit y el probit son promedios de los efectos marginales.") |>
+  tab_header(title = md("**Participación laboral de mujeres casadas**")) |>
+  tabla_curso()
+```
+
+Los coeficientes del logit y del probit son muy distintos entre sí, porque cada modelo usa su propia escala. Los efectos sobre la probabilidad son casi iguales, y casi iguales también a los del modelo lineal. Un hijo menor de seis años reduce la probabilidad de trabajar en unos 26 puntos porcentuales. @angrist2009 usan esa coincidencia, que es frecuente, para defender que MCO suele bastar cuando el interés está en el efecto promedio.
+
+Para estimar un propensity score el argumento es distinto, porque ahí usamos la probabilidad de cada persona y no un promedio. En este ejemplo el modelo lineal predice valores bajo 0 o sobre 1 para `r sum(fitted(lineal) < 0 | fitted(lineal) > 1)` mujeres, y con probabilidades así no se puede ponderar.
+
+## Cómo se usa
+
+Con el propensity score estimado hay varios caminos.
+
+El más conocido es el **matching**, que reemplaza en (@eq-matching) la distancia entre características por la distancia entre probabilidades. Tiene variantes, como el vecino más cercano, todos los que estén dentro de un radio, o el *kernel*, que usa a muchos controles y les da más peso mientras más cerca están. También se puede **estratificar**, dividiendo el propensity score en tramos y comparando dentro de cada uno.
+
+Otro camino es **ponderar** (IPW, por *inverse probability weighting*). La idea viene de las encuestas. Si un tipo de persona está subrepresentado entre los controles, cada una debe contar más. Los pesos dependen de la pregunta.
+
+$$
+\begin{aligned}
+\text{ATE} &= E\left[ \frac{D_i Y_i}{p(X_i)} - \frac{(1 - D_i) Y_i}{1 - p(X_i)} \right], \\[6pt]
+\text{ATT} &= \frac{1}{P(D_i = 1)}\, E\left[ D_i Y_i - (1 - D_i)\, \frac{p(X_i)}{1 - p(X_i)}\, Y_i \right].
+\end{aligned}
+$$ {#eq-ipw}
+
+Para el ATT, los tratados pesan 1 y los controles $p/(1-p)$, de modo que cuentan más los que se parecen a los tratados. Conviene normalizar los pesos para que sumen uno en cada grupo, lo que hace más estable la estimación.
+
+El problema del ATE se ve en la fórmula. Si alguien con $p(X_i) = 0{,}001$ recibe el tratamiento, representa a mil personas. Unas pocas observaciones pueden dominar todo el resultado.
+
+Por último, se puede combinar la ponderación con una regresión que controle por $X_i$. El estimador resultante es **doblemente robusto**, porque es consistente si está bien especificado el modelo del tratamiento o el del resultado, sin que hagan falta los dos [@wooldridge2010, sec. 21.3.4].
+
+## Elegir variables no es predecir mejor {#sec-variables}
+
+Un criterio que aparece con frecuencia, y también en las slides, es elegir la especificación que clasifica correctamente a la mayor cantidad de personas. Es tentador, porque el propensity score es un modelo predictivo, pero el objetivo es otro. Se busca que tratados y controles queden parecidos en lo que confunde la comparación. Un modelo que predijera perfectamente la participación no dejaría a nadie con quien comparar.
+
+La simulación siguiente muestra el riesgo. El efecto verdadero es 1. Hay un factor de confusión observado $x$, otro no observado $u$, y una variable $z$ que influye en el tratamiento pero no en el resultado.
+
+```{r sim-instrumento}
+set.seed(20260116)
+
+att_ipw <- function(y, d, p) {
+  w <- p / (1 - p)
+  mean(y[d == 1]) - weighted.mean(y[d == 0], w[d == 0])
+}
+
+una_muestra <- function(n = 2000) {
+  x <- rnorm(n); z <- rnorm(n); u <- rnorm(n)
+  d <- rbinom(n, 1, plogis(0.5 * x + 1.5 * z + 0.7 * u))
+  y <- d + x + u + rnorm(n)
+  p1 <- fitted(glm(d ~ x, family = binomial))
+  p2 <- fitted(glm(d ~ x + z, family = binomial))
+  c(acierto_1 = mean((p1 > 0.5) == d), ipw_1 = att_ipw(y, d, p1),
+    acierto_2 = mean((p2 > 0.5) == d), ipw_2 = att_ipw(y, d, p2))
+}
+
+simulaciones <- t(replicate(300, una_muestra()))
+
+tibble(
+  Modelo = c("Solo con x", "Con x y con z"),
+  Acierto = colMeans(simulaciones)[c("acierto_1", "acierto_2")],
+  Efecto = colMeans(simulaciones)[c("ipw_1", "ipw_2")],
+  Desviación = apply(simulaciones, 2, sd)[c("ipw_1", "ipw_2")]
+) |>
+  gt() |>
+  cols_label(Acierto = "Correctamente clasificados", Efecto = "ATT estimado (promedio)",
+             Desviación = "Desviación estándar") |>
+  fmt_percent(columns = Acierto, decimals = 0) |>
+  fmt_number(columns = c(Efecto, Desviación), decimals = 2) |>
+  tab_source_note("Efecto verdadero igual a 1. Promedios de 300 muestras de 2.000 personas.") |>
+  tabla_curso()
+```
+
+Ninguno de los dos modelos acierta, porque $u$ no se observa. Pero el que predice mucho mejor da una respuesta peor y menos precisa. Al agregar $z$ se elimina justamente la parte del tratamiento que era ajena a la confusión, y lo que queda depende más de $u$.
+
+## Revisar soporte y balance
+
+Antes de mirar el resultado hay que revisar dos cosas. La primera es el **soporte común**, comparando la distribución del propensity score en ambos grupos. Si casi no se superponen, las conclusiones dependerán de unas pocas personas o de extrapolar. Una regla práctica es quedarse con las observaciones entre 0,1 y 0,9 [@crump2009], sabiendo que eso cambia la población a la que se refiere el efecto.
+
+La segunda es el **balance**. Después de emparejar o ponderar, las características deben tener una distribución parecida en ambos grupos. Se mide con la diferencia estandarizada, que es la diferencia de medias dividida por una desviación estándar. No conviene juzgarlo con valores p, porque dependen del tamaño de la muestra. En la tabla de balance que vimos en clase, sobre abuelos con y sin nietos, varias diferencias de menos de un punto porcentual tienen valores p de cero, porque hay muchísimas observaciones.
+
+Si el balance no es bueno, se ajusta el modelo del propensity score, con interacciones o términos cuadráticos, y se vuelve a revisar. Como en todo ese proceso no se usa el resultado, no hay riesgo de estar buscando la respuesta que gusta. Ese es uno de los argumentos más fuertes a favor de estos métodos.
+
+# ¿Matching o regresión? {#sec-regresion}
+
+Los dos métodos necesitan exactamente el mismo supuesto. Controlar por $X_i$ en una regresión tampoco resuelve lo que no se observa. Las diferencias son otras.
+
+Una es cómo se promedian los efectos. Con una variable $X$ discreta y una regresión que incluye una dummy por cada valor, el coeficiente del tratamiento es un promedio de las diferencias $\delta_x$ de cada celda, ponderado por
+
+$$
+P(D = 1 \mid X = x)\,\big[1 - P(D = 1 \mid X = x)\big]\, P(X = x),
+$$
+
+mientras que el ATT pondera por $P(D = 1 \mid X = x)\, P(X = x)$. La regresión da más importancia a las celdas donde hay tantos tratados como controles, y el matching a aquellas donde hay más tratados. Si el efecto es igual en todas, da lo mismo.
+
+@angrist1998 lo ilustra con el efecto del servicio militar voluntario en los ingresos posteriores.
+
+```{r tabla-angrist}
+#| echo: false
+
+tibble(
+  Grupo = c("Blancos", "", "No blancos", ""),
+  `Diferencia simple` = c("1.233", "(60)", "2.449", "(47)"),
+  Matching = c("−197", "(71)", "840", "(63)"),
+  Regresión = c("−89", "(63)", "1.074", "(51)")
+) |>
+  gt() |>
+  tab_header(title = md("**Efecto del servicio militar voluntario en los ingresos de 1988 a 1991 (dólares)**")) |>
+  tab_source_note("Errores estándar entre paréntesis. Fuente: Angrist y Pischke (2009, tabla 3.3.1), adaptada de Angrist (1998).") |>
+  tabla_curso()
+```
+
+Controlar cambia todo respecto de la diferencia simple. Entre matching y regresión la distancia es mucho menor, y se explica porque quienes tenían más probabilidad de ser aceptados eran también los que menos ganaban con enrolarse.
+
+La otra diferencia es la extrapolación. Si tratados y controles son muy distintos, una regresión lineal igual entrega un número, apoyándose en la forma funcional para llenar el vacío. El matching y el propensity score obligan a ver que ese vacío existe. Por eso @angrist2009 recomiendan partir por la regresión y usar el propensity score para definir en qué muestra estimarla.
+
+# Aplicación 1: el programa NSW {#sec-nsw}
+
+## Una prueba con respuesta conocida
+
+Es difícil saber si estos métodos funcionan, porque normalmente no se conoce el efecto verdadero. @lalonde1986 encontró una manera. En los años setenta, el programa estadounidense *National Supported Work* (NSW) dio experiencia laboral a personas con serias dificultades para encontrar empleo, y asignó los cupos por sorteo. El experimento dice cuál fue el efecto. LaLonde tomó a los tratados, reemplazó al grupo de control experimental por personas de encuestas nacionales y aplicó los métodos econométricos de su época. Los resultados se alejaban mucho del experimento y con frecuencia tenían el signo contrario.
+
+Años más tarde, @dehejia1999 repitieron el ejercicio con propensity score y se acercaron bastante a la respuesta experimental. Usamos sus datos, incluidos en el paquete `causaldata`. Son 185 tratados, 260 controles del experimento y 15.992 personas de la encuesta de población (CPS).
+
+```{r nsw-datos}
+nsw <- causaldata::nsw_mixtape          # experimento
+cps <- causaldata::cps_mixtape          # encuesta de población
+
+obs <- bind_rows(filter(nsw, treat == 1), cps) |>
+  mutate(cero74 = as.integer(re74 == 0), cero75 = as.integer(re75 == 0)) |>
+  as.data.frame()
+
+variables <- c(age = "Edad", educ = "Años de educación", black = "Afroamericano",
+               hisp = "Hispano", marr = "Casado", nodegree = "Sin educación secundaria completa",
+               re74 = "Ingresos 1974", re75 = "Ingresos 1975")
+
+medias <- function(datos) colMeans(datos[names(variables)])
+
+tibble(
+  Variable = variables,
+  Tratados = medias(filter(nsw, treat == 1)),
+  `Control experimental` = medias(filter(nsw, treat == 0)),
+  CPS = medias(cps)
+) |>
+  gt() |>
+  fmt_number(columns = -Variable, rows = 1:6, decimals = 2) |>
+  fmt_number(columns = -Variable, rows = 7:8, decimals = 0) |>
+  tab_header(title = md("**Características antes del programa (promedios)**")) |>
+  tabla_curso()
+```
+
+El sorteo dejó dos grupos parecidos. La encuesta, en cambio, describe a otra población. Sus integrantes son mayores, tienen más educación, en su mayoría están casados y ganaban entre siete y nueve veces más.
+
+```{r nsw-regresion}
+f_controles <- reformulate(c("treat", names(variables)), response = "re78")
+
+modelos_nsw <- list(
+  "Experimento" = feols(re78 ~ treat, data = nsw, vcov = "hetero"),
+  "Diferencia simple" = feols(re78 ~ treat, data = obs, vcov = "hetero"),
+  "MCO con controles" = feols(f_controles, data = obs, vcov = "hetero")
+)
+
+modelsummary(
+  modelos_nsw,
+  coef_map = c(treat = "Programa"),
+  gof_map = "nobs",
+  fmt = 0,
+  stars = TRUE,
+  title = "Efecto del programa en los ingresos de 1978 (dólares)",
+  notes = "Errores robustos. La segunda y la tercera columna comparan a los tratados con la CPS."
+)
+```
+
+El experimento indica un aumento de 1.794 dólares. La comparación simple con la CPS da una pérdida de casi 8.500. Controlar por las características observadas corrige la mayor parte de esa distancia, pero se queda en 699, menos de la mitad del efecto y sin significancia estadística.
+
+## El propensity score
+
+Estimamos un logit con términos cuadráticos y cúbicos y una interacción, siguiendo la especificación que usa @cunningham2021.
+
+```{r nsw-pscore}
+#| fig-cap: "Distribución del propensity score. Cada panel usa su propia escala vertical."
+#| warning: false
+
+f_pscore <- treat ~ age + I(age^2) + I(age^3) + educ + I(educ^2) + marr + nodegree +
+  black + hisp + re74 + re75 + cero74 + cero75 + educ:re74
+
+obs$p <- fitted(glm(f_pscore, data = obs, family = binomial))
+
+ggplot(obs, aes(p)) +
+  geom_histogram(bins = 40, boundary = 0, fill = col_uch, color = "white", linewidth = 0.2) +
+  facet_wrap(~ if_else(treat == 1, "Tratados (NSW)", "Controles (CPS)"), scales = "free_y") +
+  labs(x = "Probabilidad estimada de participar", y = "Personas")
+```
+
+Los dos grupos casi no se superponen. La mitad de la CPS tiene una probabilidad de participar menor que 0,0002, y entre los tratados la mediana es 0,40. Solo `r sum(obs$p[obs$treat == 0] > 0.1)` de las 15.992 personas de la encuesta tienen una probabilidad mayor que 0,1.
+
+Ponderamos ahora a los controles con los pesos del ATT de la ecuación (@eq-ipw) y miramos el balance.
+
+```{r nsw-balance}
+#| fig-cap: "Diferencia estandarizada entre tratados y controles, antes y después de ponderar. Las líneas punteadas marcan ±0,1."
+
+obs$peso <- if_else(obs$treat == 1, 1, obs$p / (1 - obs$p))
+tratado  <- obs$treat == 1
+
+balance <- map_dfr(names(variables), function(v) {
+  x <- obs[[v]]
+  tibble(
+    Variable = variables[[v]],
+    `Sin ponderar` = (mean(x[tratado]) - mean(x[!tratado])) / sd(x[tratado]),
+    Ponderado = (mean(x[tratado]) - weighted.mean(x[!tratado], obs$peso[!tratado])) / sd(x[tratado])
+  )
+}) |>
+  pivot_longer(-Variable, names_to = "Muestra", values_to = "dif")
+
+ggplot(balance, aes(dif, fct_rev(fct_inorder(Variable)), color = Muestra, shape = Muestra)) +
+  geom_vline(xintercept = 0, color = "grey60") +
+  geom_vline(xintercept = c(-0.1, 0.1), linetype = "dashed", color = "grey70") +
+  geom_point(size = 3) +
+  scale_color_manual(values = c("Ponderado" = col_uch, "Sin ponderar" = "grey55")) +
+  labs(x = "Diferencia estandarizada", y = NULL, color = NULL, shape = NULL) +
+  theme(legend.position = "bottom")
+```
+
+El balance es bueno en todas las variables. Tiene un costo. Los 15.992 controles, ponderados, contienen la información de unos `r round(sum(obs$peso[!tratado])^2 / sum(obs$peso[!tratado]^2))`.[^ess]
+
+[^ess]: Es el tamaño muestral efectivo, $\left(\sum_j w_j\right)^2 / \sum_j w_j^2$, que vale $N$ cuando todos los pesos son iguales y baja a medida que se concentran.
+
+## Los resultados
+
+Estimamos el efecto de varias maneras. Para la ponderación usamos *bootstrap*, repitiendo también la estimación del propensity score en cada muestra. Para el vecino más cercano usamos la varianza de Abadie e Imbens.
+
+```{r nsw-estimaciones}
+#| warning: false
+
+# Devuelve dos estimaciones: solo ponderada, y ponderada con regresión
+ipw <- function(datos) {
+  prob <- fitted(glm(f_pscore, data = datos, family = binomial))
+  datos$w <- if_else(datos$treat == 1, 1, prob / (1 - prob))
+  c(coef(lm(re78 ~ treat, data = datos, weights = w))[["treat"]],
+    coef(lm(f_controles, data = datos, weights = w))[["treat"]])
+}
+
+set.seed(20260116)
+filas_t <- which(obs$treat == 1); filas_c <- which(obs$treat == 0)
+boot <- replicate(200, {
+  ipw(obs[c(sample(filas_t, replace = TRUE), sample(filas_c, replace = TRUE)), ])
+})
+puntual <- ipw(obs)
+
+X <- as.matrix(obs[names(variables)])
+vecino <- function(x, M, corregir = FALSE) {
+  m <- Matching::Match(Y = obs$re78, Tr = obs$treat, X = x, M = M,
+                       estimand = "ATT", BiasAdjust = corregir)
+  c(m$est, m$se)
+}
+
+# Un segundo modelo de propensity score, sin términos no lineales
+f_simple <- reformulate(names(variables), response = "treat")
+indice   <- predict(glm(f_pscore, data = obs, family = binomial))
+indice_s <- predict(glm(f_simple, data = obs, family = binomial))
+
+exper <- coeftable(modelos_nsw[["Experimento"]])["treat", 1:2]
+
+estimaciones <- rbind(
+  exper,
+  c(puntual[1], sd(boot[1, ])),
+  c(puntual[2], sd(boot[2, ])),
+  vecino(X, 1, corregir = TRUE),
+  vecino(X, 4, corregir = TRUE),
+  vecino(indice, 1),
+  vecino(indice, 5),
+  vecino(indice_s, 1),
+  vecino(indice_s, 5)
+)
+
+tibble(
+  Método = c("Experimento", "Ponderación (IPW)", "Ponderación y regresión",
+             "Covariables, 1 vecino", "Covariables, 4 vecinos",
+             "Propensity score, 1 vecino", "Propensity score, 5 vecinos",
+             "Propensity score simple, 1 vecino", "Propensity score simple, 5 vecinos"),
+  ATT = estimaciones[, 1],
+  `Error estándar` = estimaciones[, 2]
+) |>
+  gt() |>
+  fmt_number(columns = -Método, decimals = 0) |>
+  tab_style(cell_text(weight = "bold"), cells_body(rows = 1)) |>
+  tab_header(title = md("**Efecto en los ingresos de 1978 de los participantes (dólares)**")) |>
+  tab_source_note("Vecinos con reemplazo. Los emparejamientos por covariables corrigen el sesgo. Los errores del matching por propensity score no consideran que este fue estimado.") |>
+  tabla_curso()
+```
+
+Todos los métodos dan un efecto positivo, y la ponderación queda prácticamente encima del experimento. Es una mejora enorme respecto de los −8.498 iniciales. Pero la tabla también muestra un problema. Con un vecino por propensity score, el resultado cambia mucho según se use el modelo con términos no lineales o el simple, y no hay nada en los datos no experimentales que indique cuál preferir. Los errores estándar, de 700 dólares o más, tampoco permiten distinguir entre un efecto grande y uno modesto.
+
+Esa inestabilidad está documentada. Con otro grupo de comparación, @cameron2005 [sec. 25.8] obtienen 560 o 2.385 dólares por vecino más cercano según la especificación, y valores muy negativos cuando emparejan dentro de un radio. @smith2005 revisaron el trabajo de Dehejia y Wahba y concluyeron que los buenos resultados son sensibles a la muestra y a las variables elegidas. @king2019 van más allá y recomiendan no usar el propensity score para emparejar, aunque su crítica no alcanza a otros usos, como la ponderación.
+
+## La pregunta importa: ATT y ATE
+
+Con el mismo propensity score se puede calcular también el efecto promedio en toda la población.
+
+```{r nsw-ate}
+hajek <- function(y, d, wt, wc) weighted.mean(y, d * wt) - weighted.mean(y, (1 - d) * wc)
+
+with(obs, tibble(
+  Parámetro = c("Efecto en los participantes (ATT)", "Efecto promedio en la población (ATE)"),
+  Estimación = c(hajek(re78, treat, 1, p / (1 - p)), hajek(re78, treat, 1 / p, 1 / (1 - p)))
+)) |>
+  gt() |>
+  fmt_number(columns = Estimación, decimals = 0) |>
+  tabla_curso()
+```
+
+El segundo número no es un error de cálculo, sino una pregunta que los datos no pueden responder. El ATE exige saber cuánto habría ganado con el programa un estadounidense promedio, con trabajo, casado y con ingresos altos. Entre los tratados casi no hay personas así, y las pocas que se le parecen un poco reciben pesos gigantescos. El supuesto que falla es el de soporte común, y falla solo para el ATE. @wooldridge2010 [sec. 21.3] encuentra lo mismo con otro grupo de comparación, con estimaciones razonables del ATT y un ATE poco creíble.[^mixtape]
+
+[^mixtape]: Si se sigue este ejemplo en el Mixtape hay que tener cuidado. El texto presenta −11.876 y −7.238 como estimaciones del ATT. Al reproducirlas se obtienen con los pesos del ATE, sin normalizar y normalizados. El libro llega a un valor cercano al experimental después de recortar la muestra entre 0,1 y 0,9, pero con los pesos del ATT no hace falta recortarla.
+
+## Una prueba que no necesita el experimento
+
+En una investigación real no tendríamos el valor de 1.794 para comparar. Lo que sí podemos hacer es una **prueba de falsificación**, estimando el efecto del programa sobre algo que no pudo afectar [@bernal2011, sec. 6.6]. Los ingresos de 1975 son anteriores al tratamiento. Si controlando por los de 1974 y las características demográficas aparece un efecto en ellos, los grupos no eran comparables.
+
+```{r nsw-placebo}
+#| warning: false
+
+f_placebo <- treat ~ age + I(age^2) + I(age^3) + educ + I(educ^2) + marr + nodegree +
+  black + hisp + re74 + cero74
+
+placebo <- function(datos) {
+  prob <- fitted(glm(f_placebo, data = datos, family = binomial))
+  hajek(datos$re75, datos$treat, 1, prob / (1 - prob))
+}
+
+set.seed(20260116)
+boot_placebo <- replicate(200, placebo(
+  obs[c(sample(filas_t, replace = TRUE), sample(filas_c, replace = TRUE)), ]))
+placebo_exp <- coeftable(feols(re75 ~ treat, data = nsw, vcov = "hetero"))["treat", 1:2]
+
+tibble(
+  Comparación = c("Con la CPS, ponderada", "Con el control experimental"),
+  `"Efecto" en 1975` = c(placebo(obs), placebo_exp[[1]]),
+  `Error estándar` = c(sd(boot_placebo), placebo_exp[[2]])
+) |>
+  gt() |>
+  fmt_number(columns = -Comparación, decimals = 0) |>
+  tabla_curso()
+```
+
+La prueba falla. Personas parecidas en 1974 tenían ingresos muy distintos en 1975, antes del programa, y los participantes ganaban bastante menos. Es la caída de Ashenfelter que apareció en la sesión anterior. Quienes entran a estos programas suelen venir de un mal momento.
+
+La estimación principal sí controla por los ingresos de 1975, así que esa diferencia en particular queda corregida. Lo inquietante es lo que sugiere. Si las características de 1974 no bastaban para hacer comparables a los grupos un año después, cuesta confiar en que las de 1975 basten para 1978. Que el número final coincida con el del experimento es una buena noticia para este caso, y no una garantía para el siguiente.
+
+# Lactancia materna y desarrollo cognitivo {#sec-lactancia}
+
+El cuarto control del curso fue sobre @rothstein2013, que estudia si la lactancia materna mejora los resultados cognitivos a los 5 y 6 años. El problema de selección es evidente. En Estados Unidos, las madres que amamantan tienen en promedio más educación, son mayores, fuman menos durante el embarazo y obtienen mejores puntajes en pruebas de habilidad.
+
+```{r tabla-rothstein}
+#| echo: false
+
+tibble(
+  Especificación = c("MCO, sin puntaje cognitivo de la madre", "",
+                     "MCO, con puntaje cognitivo de la madre", "",
+                     "Matching por propensity score (ATT)", "",
+                     "Submuestra de hermanos, MCO", "",
+                     "Submuestra de hermanos, efecto fijo de madre", ""),
+  Lectura = c("0,104", "(0,032)", "0,066", "(0,032)", "0,080", "(0,030)",
+              "0,029", "(0,037)", "0,003", "(0,084)"),
+  Matemáticas = c("0,116", "(0,031)", "0,083", "(0,031)", "0,087", "(0,030)",
+                  "0,069", "(0,036)", "0,134", "(0,085)")
+) |>
+  gt() |>
+  tab_header(title = md("**Haber sido amamantado y puntajes a los 5 y 6 años (desviaciones estándar)**")) |>
+  tab_source_note("Errores estándar entre paréntesis. Muestra NLSY79-C. Todas las filas controlan por características previas de la madre y del niño. Fuente: Rothstein (2013, tablas 3 y 4).") |>
+  tabla_curso()
+```
+
+La tabla resume bien la sesión. El matching da casi lo mismo que la regresión con los mismos controles, lo que indica que la forma funcional no era el problema. En cambio, agregar **una variable** que antes faltaba, el puntaje cognitivo de la madre, reduce el efecto en lectura en más de un tercio. Lo que hace creíble una estimación de este tipo es qué se observa, mucho más que la técnica con que se compara. Y si esa variable importaba tanto, queda la duda sobre las que siguen sin medirse. El propio artículo evita afirmar que el efecto sea causal.
+
+Comparar hermanos elimina todo lo que la madre no cambia de un hijo a otro, observado o no. Los efectos dejan de ser significativos, y una lectura posible es que lo anterior era selección. No es la única. Solo 383 de 1.890 familias tienen hijos con y sin lactancia, y los errores estándar crecen a más del doble. En lectura, el intervalo de confianza incluye tanto el cero como el efecto encontrado con la muestra completa, y en matemáticas el coeficiente incluso aumenta. Los efectos fijos también agravan el error de medición, como vimos en la sesión anterior, y dejan abierta otra pregunta de selección. ¿Por qué la misma madre amamantó a un hijo y no al otro? Si fue porque uno nació con problemas de salud, la comparación tampoco es limpia.
+
+# Matching y diferencias en diferencias {#sec-matching-did}
+
+## Combinar los dos
+
+Los métodos se pueden combinar. En vez de suponer que tratados y controles parecidos habrían tenido los mismos resultados, se supone que habrían tenido los mismos **cambios**,
+
+$$
+E[Y_{i2}(0) - Y_{i1}(0) \mid p(X_i), D_i = 1] = E[Y_{i2}(0) - Y_{i1}(0) \mid p(X_i), D_i = 0].
+$$
+
+Es una versión condicional de las tendencias paralelas. Permite que haya diferencias no observadas entre los grupos, siempre que sean fijas en el tiempo. @heckman1997, con datos de otro programa de capacitación, y @smith2005, con los del NSW, encuentran que esta combinación funciona mejor que el matching de corte transversal.
+
+La clase mostró una aplicación chilena sobre cómo cambia el trabajo de las personas cuando nace su primer nieto. Como los nietos llegan a una edad cercana a la jubilación, no basta con mirar antes y después. El diseño empareja a cada abuela o abuelo con personas parecidas que no tuvieron nietos en el período. Primero exige coincidencia exacta en participación laboral previa, ingreso sobre o bajo la mediana, y tramos de edad propia y de los hijos. Dentro de esas celdas elige a los cinco vecinos más cercanos por propensity score. Después estima un estudio de eventos. Los ingresos de las abuelas caen de manera sostenida después del nacimiento, y la caída es mayor para las abuelas maternas.
+
+## Aplicación 2: de vuelta a los sindicatos {#sec-ele-matching}
+
+En la sesión 4 vimos que las empresas que forman sindicato venían creciendo antes de formarlo, y que por eso las demás empresas no servían como contrafactual. ¿Se arregla buscando empresas más parecidas? Emparejamos a cada empresa que forma sindicato con cinco que nunca lo tienen y que vendían lo mismo en la ola anterior.
+
+```{r ele-matching}
+#| fig-cap: "Logaritmo de las ventas de las empresas que forman sindicato respecto de las que nunca lo tienen. Base: la ola anterior a la aparición del sindicato."
+
+ele <- readRDS("datos-procesados/ele_sindicatos.rds") |>
+  filter(ventas_uf > 0) |>
+  mutate(y = log(ventas_uf))
+
+historia <- ele |>
+  arrange(id, ola) |>
+  group_by(id) |>
+  summarise(n_olas = n(), parte = first(sindicato), pierde = any(diff(sindicato) < 0),
+            cohorte = if (any(sindicato == 1)) min(ola[sindicato == 1]) else Inf) |>
+  filter(n_olas > 1, parte == 0, !pierde)
+
+ancho <- ele |>
+  inner_join(historia, by = "id") |>
+  select(id, cohorte, ola, y) |>
+  pivot_wider(names_from = ola, values_from = y, names_prefix = "y")
+
+# Un bloque por cohorte: las que forman sindicato en la ola g y las que nunca lo tienen
+apilado <- map_dfr(2:4, function(g) {
+  ancho |>
+    filter(cohorte == g | is.infinite(cohorte)) |>
+    mutate(bloque = g, forma = as.integer(cohorte == g), previa = .data[[paste0("y", g - 1)]]) |>
+    filter(!is.na(previa))
+})
+
+emparejado <- matchit(forma ~ previa, data = apilado, exact = ~ bloque,
+                      method = "nearest", ratio = 5, replace = TRUE)
+
+eventos <- function(datos) {
+  largo <- datos |>
+    pivot_longer(y1:y4, names_to = "ola", names_prefix = "y", values_to = "y",
+                 names_transform = as.integer) |>
+    filter(!is.na(y)) |>
+    mutate(k = ola - bloque)
+  m <- feols(y ~ i(k, forma, ref = -1) | id^bloque + ola^bloque, data = largo,
+             weights = ~ weights, cluster = ~ id)
+  tibble(k = as.numeric(str_extract(names(coef(m)), "-?[0-9]+")), est = coef(m), ee = se(m)) |>
+    add_row(k = -1, est = 0, ee = NA)
+}
+
+bind_rows(
+  `Sin emparejar` = eventos(mutate(apilado, weights = 1)),
+  Emparejadas = eventos(match.data(emparejado)),
+  .id = "Muestra"
+) |>
+  mutate(Muestra = fct_inorder(Muestra)) |>
+  ggplot(aes(k, est, color = Muestra)) +
+  geom_hline(yintercept = 0, color = "grey60") +
+  geom_vline(xintercept = -0.5, linetype = "dashed", color = "grey40") +
+  geom_pointrange(aes(ymin = est - 1.96 * ee, ymax = est + 1.96 * ee),
+                  position = position_dodge(width = 0.35), na.rm = TRUE) +
+  geom_point(position = position_dodge(width = 0.35), size = 2.4) +
+  scale_color_manual(values = c("Sin emparejar" = "grey55", "Emparejadas" = col_uch)) +
+  labs(x = "Olas desde la aparición del sindicato", y = "Diferencia en log de ventas", color = NULL) +
+  theme(legend.position = "bottom")
+```
+
+A primera vista funcionó. Las diferencias previas dejan de ser significativas y aparece un aumento de ventas cuando se forma el sindicato. Si nos quedáramos con el gráfico, concluiríamos que el matching corrigió el problema y reveló un efecto.
+
+## Por qué no hay que creerle {#sec-regresion-media}
+
+Las empresas que forman sindicato son mucho más grandes que el resto. Para encontrarles una pareja que vendiera lo mismo hay que buscar entre las más grandes de las que no tienen sindicato, y muchas de ellas vendían tanto **ese año** por razones pasajeras. En la ola siguiente vuelven a su nivel habitual, sus ventas caen y, por contraste, parece que las empresas con sindicato crecieron. Es la regresión a la media. @daw2018 muestran que emparejar por el nivel previo del resultado puede crear un sesgo donde DiD no lo tenía, justamente cuando los grupos tienen niveles distintos.
+
+Podemos comprobarlo con un placebo. Tomamos solo empresas que nunca tuvieron sindicato y elegimos al azar un grupo de falsas tratadas, dando más probabilidad a las de mayor tamaño promedio, para que se parezcan a las verdaderas. Como no hay ningún sindicato, el efecto debería ser cero.
+
+```{r ele-placebo}
+nunca <- apilado |>
+  filter(forma == 0) |>
+  mutate(posterior = case_when(bloque == 2 ~ y2, bloque == 3 ~ y3, bloque == 4 ~ y4),
+         tamano = rowMeans(pick(y1:y4), na.rm = TRUE),
+         cambio = posterior - previa) |>
+  filter(!is.na(cambio))
+
+falso_efecto <- function(datos) {
+  falsas <- sample(nrow(datos), 45, prob = exp(0.6 * datos$tamano))
+  resto  <- datos[-falsas, ]
+  pares  <- unlist(lapply(datos$previa[falsas], \(v) order(abs(resto$previa - v))[1:5]))
+  c(previa  = mean(datos$previa[falsas]),
+    simple  = mean(datos$cambio[falsas]) - mean(resto$cambio),
+    parejas = mean(datos$cambio[falsas]) - mean(resto$cambio[pares]))
+}
+
+set.seed(20260116)
+placebos <- replicate(100, rowMeans(sapply(split(nunca, nunca$bloque), falso_efecto)))
+
+tibble(
+  Método = c("DiD con todas las empresas", "DiD con empresas emparejadas por ventas previas"),
+  Promedio = rowMeans(placebos)[c("simple", "parejas")],
+  Desviación = apply(placebos, 1, sd)[c("simple", "parejas")]
+) |>
+  gt() |>
+  cols_label(Promedio = "Efecto placebo promedio", Desviación = "Desviación estándar") |>
+  fmt_number(columns = -Método, decimals = 2) |>
+  tab_source_note("100 repeticiones con falsas tratadas entre empresas que nunca tuvieron sindicato. El efecto verdadero es cero.") |>
+  tabla_curso()
+```
+
+Al emparejar aparece un efecto de alrededor de 0,19 donde no hay ninguno, casi idéntico al 0,19 que estimamos para los sindicatos verdaderos en la primera ola. Sin emparejar, el placebo da cerca de 0,09. Tampoco es cero, porque en estos años las ventas de las empresas grandes evolucionaron mejor que las de las chicas, y se parece al 0,11 que habíamos obtenido con todas las empresas. En ambos casos, lo que parecía un efecto se obtiene igual sin que nadie forme un sindicato.
+
+La conclusión de la sesión 4 se mantiene. Con estos datos no se puede estimar el efecto de los sindicatos en las ventas. Que un gráfico tenga tendencias previas planas no basta si esas tendencias se consiguieron eligiendo a los controles precisamente para que lo fueran.
+
+# Ejercicios
+
+1. En el ejemplo del Titanic, ¿por qué el ATT es mayor que el efecto en quienes no iban en primera? Use la tabla de las cuatro celdas para responder.
+2. Repita la estimación por IPW del programa NSW recortando la muestra a las personas con un propensity score entre 0,1 y 0,9. ¿Cuántos tratados se pierden? ¿A quiénes se refiere ahora el efecto?
+3. Elimine los ingresos de 1974 y 1975 del modelo del propensity score y vuelva a estimar el efecto del NSW. ¿Qué le enseña el resultado sobre qué variables son importantes en la evaluación de programas de empleo?
+4. Explique por qué emparejar por una variable medida después del tratamiento puede introducir un sesgo aunque el tratamiento se haya asignado al azar.
+5. Sobre @rothstein2013, explique por qué los efectos fijos de hermanos podrían mejorar o empeorar la interpretación causal, y por qué un resultado no significativo entre hermanos no demuestra que la lactancia no tenga efecto. Esta es una versión de la segunda pregunta del control 4.
+6. En la aplicación de sindicatos, empareje por el promedio de ventas de todas las olas previas disponibles en lugar de usar solo la última. ¿Esperaría que el sesgo del placebo sea mayor o menor?
+
+# Síntesis
+
+Cuando no hay una fuente externa de variación, queda comparar a personas parecidas. La subclasificación, el matching, la ponderación y la regresión son maneras distintas de hacerlo, y todas descansan en que lo que observamos basta para explicar por qué algunos participaron y otros no.
+
+El propensity score facilita la tarea al reducir muchas características a una probabilidad, y obliga a revisar si los grupos son comparables antes de mirar el resultado. No resuelve lo que no se observa. En el NSW llevó a una respuesta cercana a la del experimento, pero con una sensibilidad que solo podemos evaluar porque conocemos la respuesta. En la lactancia materna, una variable adicional cambió más el resultado que el método. Con los sindicatos, el matching mostró un efecto que también aparece en un placebo.
+
+Con esta sesión termina el recorrido del curso. Los métodos cambian, pero la pregunta fue siempre la que abrió la primera clase, qué habría pasado con los tratados si no lo hubieran sido. Un experimento la responde por diseño. Las variables instrumentales, la regresión discontinua y las diferencias en diferencias buscan en el mundo algo que se le parezca. El matching es el que más depende de nuestra información, y por eso el que más exige conocer cómo se decidió, en cada caso, quién quedó de cada lado.
+
+# Referencias {.unnumbered}
+
+::: {#refs}
+:::

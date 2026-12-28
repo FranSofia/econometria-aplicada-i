@@ -374,6 +374,7 @@ La clase cierra con @braga2024, que ilustran una buena práctica. Estudian si la
 @cheng2013 estudian las leyes que ampliaron el derecho a usar fuerza letal en defensa propia en Estados Unidos, el caso con que el Mixtape explica la adopción escalonada. El paquete `bacondecomp` trae el panel de 50 estados entre 2000 y 2010, con 21 estados que adoptan la ley entre 2005 y 2009.
 
 ```{r castle}
+#| warning: false
 castle <- as_tibble(bacondecomp::castle) |>
   mutate(
     ley     = as.integer(!is.na(effyear) & year >= effyear),
