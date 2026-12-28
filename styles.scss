@@ -2,15 +2,16 @@
 $primary: #69000C; $secondary: #5F6A72; $success: #5F6A72; $info: #5F6A72; $warning: #7F000D; $danger: #7F000D;
 $body-bg: #FBFAF8; $body-color: #212121; $text-muted: #616161;
 $code-bg: #F1EFEC; $code-color: #69000C;
-$font-family-sans-serif: "Source Serif 4", Georgia, serif;
+$font-family-sans-serif: "EB Garamond", Georgia, serif;
 $font-family-monospace: "Fira Code", Consolas, monospace;
-$headings-font-family: "Source Serif 4", Georgia, serif;
+$headings-font-family: "EB Garamond", Georgia, serif;
+$font-weight-base: 500; $font-size-base: 1.3rem; // tamaño
+$h1-font-size: 1.75rem; $h2-font-size: 1.5rem; $h3-font-size: 1.3rem;
 $headings-color: $primary; $headings-font-weight: 600;
-$font-size-base: 1.08rem; $h1-font-size: 1.65rem; $h2-font-size: 1.28rem; $h3-font-size: 1.08rem;
 $link-color: $primary; $link-hover-color: #7F000D; $link-decoration: none; $link-hover-decoration: underline;
 $navbar-bg: $primary; $navbar-fg: #ffffff; $navbar-hl: #E0C5C6;
 /*-- scss:rules --*/
-@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Code:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Code:wght@400;500&display=swap');
 $ui: "Fira Sans", sans-serif; $gris: #464646; $linea: #DAD6D1;
 html { scroll-behavior: smooth; }
 body { line-height: 1.65; font-variant-numeric: oldstyle-nums proportional-nums; }
@@ -20,8 +21,8 @@ body { line-height: 1.65; font-variant-numeric: oldstyle-nums proportional-nums;
 .navbar .nav-link { font-size: .95rem; }
 .dropdown-item { font-size: .92rem; }
 // Portada de cada página
-#title-block-header .title { font-size: 2.1rem; font-weight: 700; color: $primary; border: 0; margin-bottom: .2rem; }
-#title-block-header .subtitle { font-style: italic; font-size: 1.15rem; color: $gris; }
+#title-block-header .title { font-size: 2.4rem; font-weight: 700; color: $primary; border: 0; margin-bottom: .2rem; }
+#title-block-header .subtitle { font-style: italic; font-size: 1.4rem; color: $gris; }
 #title-block-header { border-bottom: 1px solid $primary; padding-bottom: .6rem; margin-bottom: 1.8rem; }
 .quarto-title-meta-heading { color: $text-muted; }
 // Títulos, como en los apuntes en PDF
@@ -29,7 +30,7 @@ main h1, main h2, main h3, main h4 { border: 0; line-height: 1.25; opacity: 1; }
 main section > h1, main section > h2.anchored { padding-bottom: 0; }
 main section.level1 > h1 { font-weight: 700; margin-top: 2.6rem; }
 main section.level2 > h2 { font-weight: 600; font-variant-caps: small-caps; letter-spacing: .02em; margin-top: 1.9rem; }
-main section.level3 > h3 { font-weight: 400; font-variant-caps: small-caps; color: $gris; }
+main section.level3 > h3 { font-weight: 600; font-variant-caps: small-caps; color: $gris; }
 .header-section-number { color: inherit; margin-right: .35em; }
 // Índice lateral
 #TOC { font-size: .86rem; }
@@ -68,7 +69,7 @@ table.tinytable > tfoot td { font-size: .85rem; color: $gris; padding: .25rem .9
 table.tinytable > caption, .quarto-float-tbl figcaption { caption-side: top; text-align: center; color: $primary; font-weight: 600; font-style: normal; font-size: 1rem; }
 // Celular
 @media (max-width: 768px) {
-  body { font-size: 1rem; }
+  body { font-size: 1.2rem; }
   #title-block-header .title { font-size: 1.7rem; }
   .cell-output-display, .gt_table { max-width: 100%; overflow-x: auto; }
 }
