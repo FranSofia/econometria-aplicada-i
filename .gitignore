@@ -34,3 +34,6 @@ TODO.md
 
 # Bases procesadas y livianas que sí se versionan (datos públicos)
 !sesiones/datos-procesados/*.rds
+
+# Fuentes tipográficas locales (Minion Pro y otras son comerciales): nunca al repo público
+/fonts/
